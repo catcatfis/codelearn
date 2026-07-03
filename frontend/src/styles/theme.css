@@ -1,0 +1,223 @@
+/* CodeLearn 全局主题样式 */
+
+:root {
+  /* 主色调 - 教育绿 */
+  --primary-color: #2C5F2D;
+  --primary-light: #4A8F4B;
+  --primary-dark: #1B3A1C;
+
+  /* 辅助色 */
+  --success-color: #67C23A;
+  --warning-color: #E6A23C;
+  --danger-color: #F56C6C;
+  --info-color: #409EFF;
+
+  /* 难度标签颜色 */
+  --difficulty-1: #67C23A;  /* 入门 - 绿 */
+  --difficulty-2: #409EFF;  /* 初级 - 蓝 */
+  --difficulty-3: #E6A23C;  /* 中级 - 橙 */
+  --difficulty-4: #F56C6C;  /* 高级 - 红 */
+
+  /* 背景色 */
+  --bg-primary: #F0F7F0;
+  --bg-card: #FFFFFF;
+  --bg-sidebar: #304156;
+
+  /* 文字色 */
+  --text-primary: #303133;
+  --text-secondary: #606266;
+  --text-muted: #909399;
+
+  /* 阴影 */
+  --shadow-sm: 0 2px 8px rgba(44, 95, 45, 0.08);
+  --shadow-md: 0 4px 16px rgba(44, 95, 45, 0.12);
+  --shadow-lg: 0 8px 24px rgba(44, 95, 45, 0.16);
+
+  /* 圆角 */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+}
+
+/* Element Plus 主题覆盖 */
+.el-button--primary {
+  --el-button-bg-color: var(--primary-color) !important;
+  --el-button-border-color: var(--primary-color) !important;
+  --el-button-hover-bg-color: var(--primary-light) !important;
+  --el-button-hover-border-color: var(--primary-light) !important;
+}
+
+.el-menu-item.is-active {
+  color: var(--primary-color) !important;
+  background-color: rgba(44, 95, 45, 0.1) !important;
+}
+
+.el-pagination.is-background .el-pager li.is-active {
+  background-color: var(--primary-color) !important;
+}
+
+/* 全局卡片样式优化 */
+.el-card {
+  border-radius: var(--radius-md) !important;
+  border: none !important;
+  box-shadow: var(--shadow-sm) !important;
+  transition: all 0.3s ease;
+}
+
+.el-card:hover {
+  box-shadow: var(--shadow-md) !important;
+}
+
+.el-card__header {
+  border-bottom: 1px solid #f0f0f0 !important;
+  padding: 16px 20px !important;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* 统计卡片 */
+.stat-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 4px;
+}
+
+.stat-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 24px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+.stat-info .stat-label {
+  color: var(--text-muted);
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+
+.stat-info .stat-value {
+  font-size: 28px;
+  font-weight: bold;
+  color: var(--text-primary);
+  line-height: 1;
+}
+
+/* 课程卡片 */
+.course-card {
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  transition: all 0.3s ease;
+  cursor: pointer;
+}
+
+.course-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-lg);
+}
+
+.course-cover {
+  width: 100%;
+  height: 160px;
+  object-fit: cover;
+  background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--primary-color);
+  font-size: 48px;
+}
+
+.course-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.course-difficulty-tag {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.difficulty-1 { background: rgba(103, 194, 58, 0.15); color: #67C23A; }
+.difficulty-2 { background: rgba(64, 158, 255, 0.15); color: #409EFF; }
+.difficulty-3 { background: rgba(230, 162, 60, 0.15); color: #E6A23C; }
+.difficulty-4 { background: rgba(245, 108, 108, 0.15); color: #F56C6C; }
+
+/* 星级评分 */
+.star-rating {
+  color: #FFC107;
+  font-size: 14px;
+}
+
+/* 页面标题 */
+.page-title {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 20px;
+}
+
+/* 表格优化 */
+.el-table {
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+/* 按钮优化 */
+.el-button {
+  border-radius: var(--radius-sm) !important;
+  transition: all 0.2s ease;
+}
+
+/* 表单优化 */
+.el-input__wrapper,
+.el-textarea__inner {
+  border-radius: var(--radius-sm) !important;
+}
+
+/* 标签优化 */
+.el-tag {
+  border-radius: var(--radius-sm) !important;
+}
+
+/* 动画 */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeInUp 0.5s ease-out;
+}
+
+/* 渐变背景 */
+.gradient-primary {
+  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-light) 100%);
+}
+
+.gradient-success {
+  background: linear-gradient(135deg, #67C23A 0%, #95D475 100%);
+}
+
+.gradient-warning {
+  background: linear-gradient(135deg, #E6A23C 0%, #F0C78A 100%);
+}
+
+.gradient-danger {
+  background: linear-gradient(135deg, #F56C6C 0%, #FAB6B6 100%);
+}
