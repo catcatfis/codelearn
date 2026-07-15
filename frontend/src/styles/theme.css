@@ -1,37 +1,37 @@
-/* CodeLearn 全局主题样式 */
+/* 码上学 全局主题样式 - 品牌蓝色系 */
 
 :root {
-  /* 主色调 - 教育绿 */
-  --primary-color: #2C5F2D;
-  --primary-light: #4A8F4B;
-  --primary-dark: #1B3A1C;
+  /* 主色调 - 品牌蓝 */
+  --primary-color: #1890FF;
+  --primary-light: #40a9ff;
+  --primary-dark: #096dd9;
 
   /* 辅助色 */
-  --success-color: #67C23A;
-  --warning-color: #E6A23C;
-  --danger-color: #F56C6C;
-  --info-color: #409EFF;
+  --success-color: #00B96B;
+  --warning-color: #FAAD14;
+  --danger-color: #FF4D4F;
+  --info-color: #1890FF;
 
   /* 难度标签颜色 */
-  --difficulty-1: #67C23A;  /* 入门 - 绿 */
-  --difficulty-2: #409EFF;  /* 初级 - 蓝 */
-  --difficulty-3: #E6A23C;  /* 中级 - 橙 */
-  --difficulty-4: #F56C6C;  /* 高级 - 红 */
+  --difficulty-1: #00B96B;
+  --difficulty-2: #1890FF;
+  --difficulty-3: #FAAD14;
+  --difficulty-4: #FF4D4F;
 
   /* 背景色 */
-  --bg-primary: #F0F7F0;
+  --bg-primary: #F5F7FA;
   --bg-card: #FFFFFF;
-  --bg-sidebar: #304156;
+  --bg-sidebar: #FFFFFF;
 
   /* 文字色 */
-  --text-primary: #303133;
-  --text-secondary: #606266;
-  --text-muted: #909399;
+  --text-primary: #1F2937;
+  --text-secondary: #4B5563;
+  --text-muted: #9CA3AF;
 
   /* 阴影 */
-  --shadow-sm: 0 2px 8px rgba(44, 95, 45, 0.08);
-  --shadow-md: 0 4px 16px rgba(44, 95, 45, 0.12);
-  --shadow-lg: 0 8px 24px rgba(44, 95, 45, 0.16);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.08);
 
   /* 圆角 */
   --radius-sm: 6px;
@@ -49,7 +49,7 @@
 
 .el-menu-item.is-active {
   color: var(--primary-color) !important;
-  background-color: rgba(44, 95, 45, 0.1) !important;
+  background-color: #E6F4FF !important;
 }
 
 .el-pagination.is-background .el-pager li.is-active {
@@ -125,7 +125,7 @@
   width: 100%;
   height: 160px;
   object-fit: cover;
-  background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
+  background: #F0F7FF;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -147,10 +147,10 @@
   font-weight: 500;
 }
 
-.difficulty-1 { background: rgba(103, 194, 58, 0.15); color: #67C23A; }
-.difficulty-2 { background: rgba(64, 158, 255, 0.15); color: #409EFF; }
-.difficulty-3 { background: rgba(230, 162, 60, 0.15); color: #E6A23C; }
-.difficulty-4 { background: rgba(245, 108, 108, 0.15); color: #F56C6C; }
+.difficulty-1 { background: rgba(0, 185, 107, 0.15); color: #00B96B; }
+.difficulty-2 { background: rgba(24, 144, 255, 0.15); color: #1890FF; }
+.difficulty-3 { background: rgba(250, 173, 20, 0.15); color: #FAAD14; }
+.difficulty-4 { background: rgba(255, 77, 79, 0.15); color: #FF4D4F; }
 
 /* 星级评分 */
 .star-rating {
@@ -205,19 +205,19 @@
   animation: fadeInUp 0.5s ease-out;
 }
 
-/* 渐变背景 */
+/* 纯色背景 */
 .gradient-primary {
-  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-light) 100%);
+  background: var(--primary-color);
 }
 
 .gradient-success {
-  background: linear-gradient(135deg, #67C23A 0%, #95D475 100%);
+  background: var(--success-color);
 }
 
 .gradient-warning {
-  background: linear-gradient(135deg, #E6A23C 0%, #F0C78A 100%);
+  background: var(--warning-color);
 }
 
 .gradient-danger {
-  background: linear-gradient(135deg, #F56C6C 0%, #FAB6B6 100%);
+  background: var(--danger-color);
 }

@@ -7,7 +7,8 @@
         <div class="chat-container">
           <div class="chat-messages" ref="chatMessages">
             <div v-for="(msg, i) in chatHistory" :key="i" :class="['chat-msg', msg.role]">
-              <div class="msg-content">{{ msg.content }}<span v-if="msg.role === 'ai' && isSending && i === chatHistory.length - 1" class="typing-cursor"></span></div>
+              <div class="msg-content" v-html="msg.role === 'ai' ? renderMarkdown(msg.content) : msg.content"></div>
+              <span v-if="msg.role === 'ai' && isSending && i === chatHistory.length - 1" class="typing-cursor"></span>
               <div class="msg-time">{{ msg.time }}</div>
             </div>
           </div>
@@ -21,34 +22,108 @@
       <el-tab-pane label="学习建议" name="advice">
         <el-button type="primary" @click="getAdvice" :loading="loadingAdvice">获取学习建议</el-button>
         <el-empty v-if="loadingAdvice" description="AI 正在分析您的学习情况，请稍候..." />
-        <div v-else-if="advice" style="margin-top:16px;padding:16px;background:#f0f9eb;border-radius:8px">
-          <p style="font-weight:bold;font-size:16px">📝 AI学习建议</p>
-          <p style="margin-top:12px;line-height:1.8">{{ advice.advice }}</p>
-          <h4 style="margin-top:16px">学习要点：</h4>
-          <ul><li v-for="(item, i) in advice.focusPoints" :key="i">{{ item }}</li></ul>
+        <div v-else-if="advice" class="advice-card">
+          <div class="advice-header">
+            <span class="advice-title">📊 学习分析报告</span>
+            <el-tag :type="advice.avgScore >= 85 ? 'success' : advice.avgScore >= 75 ? 'warning' : advice.avgScore >= 60 ? '' : 'danger'" size="large">
+              平均分：{{ advice.avgScore || '暂无' }}
+            </el-tag>
+          </div>
+          <div class="advice-section">
+            <div class="advice-content" v-html="renderMarkdown(advice.advice)"></div>
+          </div>
+          <div class="advice-section" v-if="advice.focusPoints && advice.focusPoints.length">
+            <div class="advice-section-title">🎯 学习要点</div>
+            <div class="advice-list">
+              <div v-for="(item, i) in advice.focusPoints" :key="i" class="advice-list-item">
+                <span class="advice-list-num">{{ i + 1 }}</span>
+                <span>{{ item }}</span>
+              </div>
+            </div>
+          </div>
+          <div class="advice-section" v-if="advice.nextSteps && advice.nextSteps.length">
+            <div class="advice-section-title">🚀 下一步行动</div>
+            <div class="advice-list">
+              <div v-for="(item, i) in advice.nextSteps" :key="i" class="advice-list-item">
+                <span class="advice-list-num advice-list-num--blue">{{ i + 1 }}</span>
+                <span>{{ item }}</span>
+              </div>
+            </div>
+          </div>
         </div>
       </el-tab-pane>
 
       <el-tab-pane label="自动出题" name="questions">
-        <el-form :inline="true">
+        <!-- 生成参数 -->
+        <el-form v-if="!quizStarted" :inline="true">
           <el-form-item label="主题"><el-input v-model="genTopic" placeholder="例如：Java基础" /></el-form-item>
           <el-form-item label="数量"><el-input-number v-model="genCount" :min="1" :max="10" /></el-form-item>
           <el-form-item label="难度"><el-select v-model="genDifficulty" placeholder="请选择难度" style="width:120px"><el-option label="简单" value="简单" /><el-option label="中等" value="中等" /><el-option label="困难" value="困难" /></el-select></el-form-item>
           <el-form-item><el-button type="primary" @click="generateQuestions" :loading="generating">生成试题</el-button></el-form-item>
         </el-form>
         <el-empty v-if="generating" description="正在生成试题，AI 生成需要一段时间，请耐心等待..." />
-        <template v-else>
-          <template v-if="generatedQs.length > 0">
-            <div v-for="(q, i) in generatedQs" :key="i" style="margin-bottom:16px;padding:12px;background:#f5f7fa;border-radius:8px">
-              <p style="font-weight:bold">{{ i + 1 }}. {{ q.question }}</p>
-              <div v-if="q.options" style="margin:8px 0;color:#606266;line-height:1.8">
-                <p v-for="(opt, j) in q.options.split('\n')" :key="j" style="margin:0">{{ opt }}</p>
-              </div>
-              <p style="color:#409EFF;margin-top:4px;font-weight:bold">正确答案：{{ q.answer }}</p>
+
+        <!-- 答题模式 -->
+        <template v-else-if="quizStarted && !quizSubmitted">
+          <div class="quiz-info-bar">
+            <span class="quiz-info-item">📝 共 {{ generatedQs.length }} 题</span>
+            <span class="quiz-info-item">✅ 已答 {{ quizAnsweredCount }} / {{ generatedQs.length }} 题</span>
+            <el-button type="primary" @click="submitQuiz">提交答案</el-button>
+          </div>
+          <div v-for="(q, i) in generatedQs" :key="i" class="quiz-question-item">
+            <div class="quiz-question-header">
+              <span class="quiz-question-index">{{ i + 1 }}.</span>
+              <span class="quiz-question-text">{{ q.question }}</span>
+              <el-tag size="small" type="info">{{ q.difficulty || genDifficulty }}</el-tag>
             </div>
-          </template>
-          <el-empty v-else description="点击上方按钮开始生成试题" />
+            <div v-if="q.options" class="quiz-options">
+              <el-radio-group v-model="quizAnswers[i]" class="quiz-radio-group">
+                <el-radio v-for="(opt, j) in q.options.split('\n').filter(o => o.trim())" :key="j" :value="opt.trim().charAt(0)" class="quiz-radio-item">
+                  {{ opt.trim() }}
+                </el-radio>
+              </el-radio-group>
+            </div>
+          </div>
         </template>
+
+        <!-- 答题结果 -->
+        <template v-else-if="quizStarted && quizSubmitted">
+          <el-result
+            :icon="quizResult.passRate >= 60 ? 'success' : 'warning'"
+            :title="quizResult.passRate >= 60 ? '测试完成！' : '继续加油！'"
+            :sub-title="`得分：${quizResult.score}/${quizResult.totalScore}（正确率 ${quizResult.passRate}%）`"
+          >
+            <template #extra>
+              <el-button type="primary" @click="resetQuiz">重新出题</el-button>
+              <el-button @click="retryQuiz">重新作答</el-button>
+            </template>
+          </el-result>
+          <div v-for="(q, i) in generatedQs" :key="i" class="quiz-question-item" :class="quizResult.details[i].correct ? 'quiz-correct' : 'quiz-wrong'">
+            <div class="quiz-question-header">
+              <span class="quiz-question-index">{{ i + 1 }}.</span>
+              <span class="quiz-question-text">{{ q.question }}</span>
+              <el-tag :type="quizResult.details[i].correct ? 'success' : 'danger'" size="small">
+                {{ quizResult.details[i].correct ? '正确' : '错误' }}
+              </el-tag>
+            </div>
+            <div v-if="q.options" class="quiz-options-result">
+              <p v-for="(opt, j) in q.options.split('\n').filter(o => o.trim())" :key="j"
+                 :class="getQuizOptionClass(i, opt.trim())">
+                {{ opt.trim() }}
+                <span v-if="opt.trim().charAt(0) === q.answer && opt.trim().charAt(0) === quizAnswers[i]" class="quiz-mark-correct">（你的答案 ✓）</span>
+                <span v-else-if="opt.trim().charAt(0) === q.answer" class="quiz-mark-correct">（正确答案）</span>
+                <span v-else-if="opt.trim().charAt(0) === quizAnswers[i]" class="quiz-mark-wrong">（你的答案 ✗）</span>
+              </p>
+            </div>
+          </div>
+          <el-descriptions :column="3" border style="margin-top:16px">
+            <el-descriptions-item label="总题数">{{ generatedQs.length }} 题</el-descriptions-item>
+            <el-descriptions-item label="答对">{{ quizResult.correctCount }} 题</el-descriptions-item>
+            <el-descriptions-item label="答错">{{ generatedQs.length - quizResult.correctCount }} 题</el-descriptions-item>
+          </el-descriptions>
+        </template>
+
+        <el-empty v-else description="点击上方按钮开始生成试题" />
       </el-tab-pane>
 
       <el-tab-pane label="知识图谱" name="graph">
@@ -73,15 +148,18 @@
 </template>
 
 <script setup>
-import { ref, nextTick, watch } from 'vue'
+import { ref, nextTick, watch, computed } from 'vue'
 import * as echarts from 'echarts'
+import { marked } from 'marked'
 import { aiAPI } from '@/api'
 import { useUserStore } from '@/stores/user'
+import { Notebook, List } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 
 const userStore = useUserStore()
 const activeTab = ref('chat')
 const chatInput = ref('')
-const chatHistory = ref([{ role: 'ai', content: '你好！我是 CodeLearn AI 智能助手，有什么可以帮你的？', time: new Date().toLocaleTimeString() }])
+const chatHistory = ref([{ role: 'ai', content: '你好！我是 码上学 AI 智能助手，有什么可以帮你的？', time: new Date().toLocaleTimeString() }])
 const chatMessages = ref(null)
 const advice = ref(null)
 const genTopic = ref('Java基础')
@@ -96,7 +174,27 @@ const generating = ref(false)
 const loadingAdvice = ref(false)
 const loadingPath = ref(false)
 
+// 答题状态
+const quizStarted = ref(false)
+const quizSubmitted = ref(false)
+const quizAnswers = ref([])
+const quizResult = ref({ score: 0, totalScore: 0, correctCount: 0, passRate: 0, details: [] })
+const quizAnsweredCount = computed(() => quizAnswers.value.filter(v => v != null && v !== '').length)
+
 const isSending = ref(false)
+
+const renderMarkdown = (content) => {
+  if (!content) return ''
+  // 修复 AI 返回的不规范 Markdown（#和文字之间缺少空格）
+  let fixed = content
+    // 修复标题：##标题 → ## 标题（匹配行首或换行后）
+    .replace(/(^|\n)(#{1,6})([^#\s])/g, '$1$2 $3')
+    // 修复列表项：-文字 → - 文字（匹配行首或换行后）
+    .replace(/(^|\n)(\s*)-([^\s-])/g, '$1$2- $3')
+    // 修复编号列表：1.文字 → 1. 文字
+    .replace(/(^|\n)(\s*\d+)\.([^\s])/g, '$1$2. $3')
+  return marked.parse(fixed)
+}
 
 const sendMessage = async () => {
   if (!chatInput.value.trim() || isSending.value) return
@@ -194,14 +292,69 @@ const getAdvice = async () => {
 const generateQuestions = async () => {
   generating.value = true
   generatedQs.value = []
+  quizStarted.value = false
+  quizSubmitted.value = false
   try {
     const res = await aiAPI.generateQuestions({ topic: genTopic.value, count: genCount.value, difficulty: genDifficulty.value })
-    generatedQs.value = res.data.questions
+    if (res.data && res.data.questions) {
+      generatedQs.value = res.data.questions
+      quizAnswers.value = new Array(res.data.questions.length).fill(null)
+      quizStarted.value = true
+    } else {
+      ElMessage.warning(res.msg || '生成试题失败')
+    }
   } catch (e) {
+    const detail = e.response?.data?.msg || e.message || '生成试题失败'
+    ElMessage.error(detail)
     console.error('生成试题失败:', e)
   } finally {
     generating.value = false
   }
+}
+
+const submitQuiz = () => {
+  const unanswered = quizAnswers.value.filter(v => v == null || v === '').length
+  if (unanswered > 0) {
+    ElMessage.warning(`还有 ${unanswered} 道题未作答，请完成后再提交`)
+    return
+  }
+  const questions = generatedQs.value
+  let correctCount = 0
+  const details = questions.map((q, i) => {
+    const correct = quizAnswers.value[i] === q.answer
+    if (correct) correctCount++
+    return { correct }
+  })
+  const totalScore = questions.length * 10
+  const score = correctCount * 10
+  const passRate = questions.length > 0 ? Math.round((correctCount / questions.length) * 100) : 0
+  quizResult.value = { score, totalScore, correctCount, passRate, details }
+  quizSubmitted.value = true
+  ElMessage.success('提交成功！')
+}
+
+const resetQuiz = () => {
+  quizStarted.value = false
+  quizSubmitted.value = false
+  generatedQs.value = []
+  quizAnswers.value = []
+  quizResult.value = { score: 0, totalScore: 0, correctCount: 0, passRate: 0, details: [] }
+}
+
+const retryQuiz = () => {
+  quizAnswers.value = new Array(generatedQs.value.length).fill(null)
+  quizSubmitted.value = false
+  quizResult.value = { score: 0, totalScore: 0, correctCount: 0, passRate: 0, details: [] }
+}
+
+const getQuizOptionClass = (qIndex, optText) => {
+  const q = generatedQs.value[qIndex]
+  const optLetter = optText.charAt(0)
+  const myAnswer = quizAnswers.value[qIndex]
+  if (optLetter === q.answer && optLetter === myAnswer) return 'quiz-opt-correct'
+  if (optLetter === q.answer) return 'quiz-opt-correct'
+  if (optLetter === myAnswer && optLetter !== q.answer) return 'quiz-opt-wrong'
+  return ''
 }
 
 const getLearningPath = async () => {
@@ -345,8 +498,64 @@ watch(activeTab, async (tab) => {
 .chat-msg.user .msg-content { background: #409EFF; color: #fff; }
 .chat-msg.ai .msg-content { background: #fff; border: 1px solid #e6e6e6; }
 .msg-content { max-width: 70%; padding: 10px 14px; border-radius: 12px; line-height: 1.6; white-space: pre-wrap; }
+.chat-msg.ai .msg-content :deep(h1), .chat-msg.ai .msg-content :deep(h2), .chat-msg.ai .msg-content :deep(h3), .chat-msg.ai .msg-content :deep(h4) { margin: 8px 0 4px; font-weight: 600; }
+.chat-msg.ai .msg-content :deep(h1) { font-size: 18px; }
+.chat-msg.ai .msg-content :deep(h2) { font-size: 16px; }
+.chat-msg.ai .msg-content :deep(h3) { font-size: 15px; }
+.chat-msg.ai .msg-content :deep(p) { margin: 4px 0; }
+.chat-msg.ai .msg-content :deep(ul), .chat-msg.ai .msg-content :deep(ol) { margin: 4px 0; padding-left: 20px; }
+.chat-msg.ai .msg-content :deep(li) { margin: 2px 0; }
+.chat-msg.ai .msg-content :deep(code) { background: #f0f0f0; padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 13px; }
+.chat-msg.ai .msg-content :deep(pre) { background: #f5f5f5; padding: 10px; border-radius: 6px; overflow-x: auto; margin: 8px 0; }
+.chat-msg.ai .msg-content :deep(pre code) { background: none; padding: 0; }
+.chat-msg.ai .msg-content :deep(blockquote) { border-left: 3px solid #409EFF; margin: 8px 0; padding-left: 10px; color: #666; }
+.chat-msg.ai .msg-content :deep(table) { border-collapse: collapse; margin: 8px 0; }
+.chat-msg.ai .msg-content :deep(th), .chat-msg.ai .msg-content :deep(td) { border: 1px solid #ddd; padding: 6px 10px; }
+.chat-msg.ai .msg-content :deep(th) { background: #f5f5f5; }
 .msg-time { font-size: 14px; color: #c0c4cc; margin-top: 4px; }
 .chat-input { display: flex; padding: 12px; background: #fff; border-top: 1px solid #e6e6e6; }
 .typing-cursor { display: inline-block; width: 2px; height: 1em; background: #409EFF; margin-left: 2px; vertical-align: text-bottom; animation: blink 0.8s infinite; }
 @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+/* ===== AI 自动出题 - 答题模式 ===== */
+.quiz-info-bar {
+  display: flex; align-items: center; gap: 16px;
+  padding: 12px 16px; margin-bottom: 16px;
+  background: #f5f7fa; border-radius: 8px; flex-wrap: wrap;
+}
+.quiz-info-item { font-size: 14px; color: #606266; }
+.quiz-question-item {
+  padding: 16px 20px; margin-bottom: 12px;
+  border: 1px solid #e6e6e6; border-radius: 8px; background: #fff;
+}
+.quiz-question-header { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 12px; font-weight: 600; }
+.quiz-question-index { color: #909399; flex-shrink: 0; }
+.quiz-question-text { flex: 1; word-break: break-word; }
+.quiz-options { margin-left: 24px; }
+.quiz-radio-group { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.quiz-radio-item { margin-right: 0 !important; }
+.quiz-options-result p { padding: 8px 16px; margin: 4px 0; border-radius: 6px; }
+.quiz-opt-correct { background: #f0f9eb; color: #67c23a; font-weight: 600; }
+.quiz-opt-wrong { background: #fef0f0; color: #f56c6c; text-decoration: line-through; }
+.quiz-mark-correct { color: #67c23a; font-size: 12px; margin-left: 8px; }
+.quiz-mark-wrong { color: #f56c6c; font-size: 12px; margin-left: 8px; }
+.quiz-correct { border-color: #67c23a; background: #f0f9eb; }
+.quiz-wrong { border-color: #f56c6c; background: #fef0f0; }
+
+/* ===== 学习建议 ===== */
+.advice-card { margin-top: 16px; padding: 20px; background: #fff; border-radius: 12px; border: 1px solid #e6e6e6; box-shadow: 0 2px 12px rgba(0,0,0,0.04); }
+.advice-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #eee; }
+.advice-title { font-size: 18px; font-weight: 600; color: #303133; }
+.advice-section { margin-top: 16px; }
+.advice-section-title { font-size: 15px; font-weight: 600; color: #303133; margin-bottom: 10px; padding-left: 8px; border-left: 3px solid #409EFF; }
+.advice-content { line-height: 1.8; color: #606266; }
+.advice-content :deep(h2) { font-size: 16px; font-weight: 600; color: #303133; margin: 12px 0 8px; }
+.advice-content :deep(strong) { color: #409EFF; }
+.advice-content :deep(ul) { margin: 8px 0; padding-left: 20px; }
+.advice-content :deep(li) { margin: 4px 0; }
+.advice-list { display: flex; flex-direction: column; gap: 8px; }
+.advice-list-item { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; background: #f5f7fa; border-radius: 8px; line-height: 1.6; }
+.advice-list-num { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: #409EFF; color: #fff; font-size: 12px; font-weight: 600; flex-shrink: 0; margin-top: 1px; }
+.advice-list-num--blue { background: #67c23a; }
+
 </style>

@@ -35,4 +35,8 @@ public class SysUser implements Serializable {
     private LocalDateTime updateTime;
     @TableLogic
     private Integer deleted;
+
+    // 非数据库字段，用于返回用户的角色ID
+    @TableField(exist = false)
+    private Long roleId;
 }

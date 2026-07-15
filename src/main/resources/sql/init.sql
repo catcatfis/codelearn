@@ -126,7 +126,21 @@ CREATE TABLE `t_sys_log` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='操作日志表';
 
 -- ============================================================
--- 7. course 课程表（核心业务表）
+-- 7. course_category 课程分类表
+-- ============================================================
+DROP TABLE IF EXISTS `t_course_category`;
+CREATE TABLE `t_course_category` (
+    `id`            BIGINT          NOT NULL AUTO_INCREMENT  COMMENT '分类ID',
+    `category_name` VARCHAR(50)     NOT NULL                 COMMENT '分类名称',
+    `sort_order`    INT             DEFAULT 0                COMMENT '排序号',
+    `create_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `update_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_category_name` (`category_name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='课程分类表';
+
+-- ============================================================
+-- 8. course 课程表（核心业务表）
 -- ============================================================
 DROP TABLE IF EXISTS `t_course`;
 CREATE TABLE `t_course` (
@@ -136,7 +150,6 @@ CREATE TABLE `t_course` (
     `category`      VARCHAR(50)     NOT NULL                 COMMENT '课程分类（如 编程、数学、英语）',
     `cover_url`     VARCHAR(500)    DEFAULT NULL             COMMENT '封面图片URL',
     `description`   TEXT            DEFAULT NULL             COMMENT '课程简介',
-    `price`         DECIMAL(10,2)   NOT NULL DEFAULT 0.00    COMMENT '课程价格',
     `total_hours`   INT             DEFAULT 0                COMMENT '总课时',
     `student_count` INT             DEFAULT 0                COMMENT '已报名学生数',
     `rating`        DECIMAL(2,1)    DEFAULT 0.0              COMMENT '评分（0-5分）',
@@ -168,7 +181,6 @@ CREATE TABLE `t_chapter` (
     `content`       LONGTEXT        DEFAULT NULL             COMMENT '章节内容（文档/富文本）',
     `duration`      INT             DEFAULT 0                COMMENT '时长/学时（分钟）',
     `sort_order`    INT             NOT NULL DEFAULT 0       COMMENT '排序号',
-    `is_free`       TINYINT(1)      NOT NULL DEFAULT 0       COMMENT '是否免费试看：0-否，1-是',
     `create_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time`   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (`id`),
@@ -207,7 +219,7 @@ CREATE TABLE `t_exam` (
     `course_id`     BIGINT          DEFAULT NULL             COMMENT '所属课程ID（可为空，表示独立考试）',
     `chapter_id`    BIGINT          DEFAULT NULL             COMMENT '所属章节ID（可为空）',
     `exam_name`     VARCHAR(200)    NOT NULL                 COMMENT '考试名称',
-    `exam_type`     TINYINT(1)      NOT NULL DEFAULT 1       COMMENT '考试类型：1-随堂测验，2-章节测试，3-期末考试',
+    `exam_type`     TINYINT(1)      NOT NULL DEFAULT 2       COMMENT '考试类型：1-随堂测验，2-章节测试，3-期末考试，4-课后作业',
     `questions_json` LONGTEXT       DEFAULT NULL             COMMENT '试题内容（JSON格式，包含题目、选项、答案）',
     `total_score`   INT             NOT NULL DEFAULT 100     COMMENT '试卷总分',
     `pass_score`    INT             NOT NULL DEFAULT 60      COMMENT '及格分数线',
@@ -232,11 +244,13 @@ CREATE TABLE `t_exam_record` (
     `exam_id`       BIGINT          NOT NULL                 COMMENT '考试ID',
     `student_id`    BIGINT          NOT NULL                 COMMENT '学生ID',
     `answers_json`  TEXT            DEFAULT NULL             COMMENT '学生答案（JSON）',
-    `score`         DECIMAL(5,2)    DEFAULT NULL             COMMENT '得分',
+    `score`         DECIMAL(5,2)    DEFAULT NULL             COMMENT '客观题得分',
+    `subjective_score` DECIMAL(5,2) DEFAULT NULL             COMMENT '主观题得分',
     `is_passed`     TINYINT(1)      DEFAULT NULL             COMMENT '是否通过：0-未通过，1-通过',
     `start_time`    DATETIME        DEFAULT NULL             COMMENT '开始答题时间',
     `submit_time`   DATETIME        DEFAULT NULL             COMMENT '提交时间',
     `status`        TINYINT(1)      NOT NULL DEFAULT 0       COMMENT '状态：0-未开始，1-进行中，2-已提交',
+    `is_graded`     TINYINT(1)      NOT NULL DEFAULT 0       COMMENT '是否已批改：0-未批改，1-已批改',
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_exam_student` (`exam_id`, `student_id`),
     KEY `idx_student_id` (`student_id`)
@@ -252,44 +266,68 @@ INSERT INTO `t_sys_role` (`id`, `role_name`, `role_code`, `description`, `sort_o
 (2, '教师', 'ROLE_TEACHER', '教师角色，可管理课程和考试', 2),
 (3, '学生', 'ROLE_STUDENT', '学生角色，可学习课程和参加考试', 3);
 
--- 权限数据
+-- 权限数据（与实际功能模块对齐）
 INSERT INTO `t_sys_permission` (`id`, `parent_id`, `perm_name`, `perm_code`, `perm_type`, `path`, `icon`, `sort_order`) VALUES
-(1,  0, '系统管理',   'system:manage',     1, '/system',     'Setting',     1),
-(2,  1, '用户管理',   'user:list',          1, '/user',       'User',        1),
-(3,  2, '添加用户',   'user:add',           2, NULL,          NULL,          1),
-(4,  2, '编辑用户',   'user:edit',          2, NULL,          NULL,          2),
-(5,  2, '删除用户',   'user:delete',        2, NULL,          NULL,          3),
-(6,  1, '角色管理',   'role:list',          1, '/role',       'UserFilled',  2),
-(7,  6, '添加角色',   'role:add',           2, NULL,          NULL,          1),
-(8,  6, '编辑角色',   'role:edit',          2, NULL,          NULL,          2),
-(9,  6, '删除角色',   'role:delete',        2, NULL,          NULL,          3),
-(10, 1, '权限管理',   'perm:list',          1, '/permission', 'Lock',        3),
-(11, 0, '课程管理',   'course:manage',      1, '/course',     'Reading',     2),
-(12,11, '课程列表',   'course:list',        1, '/course/list','List',        1),
-(13,11, '添加课程',   'course:add',         2, NULL,          NULL,          2),
-(14,11, '编辑课程',   'course:edit',        2, NULL,          NULL,          3),
-(15,11, '删除课程',   'course:delete',      2, NULL,          NULL,          4),
-(16, 0, '考试管理',   'exam:manage',        1, '/exam',       'EditPen',     3),
-(17,16, '考试列表',   'exam:list',          1, '/exam/list',  'List',        1),
-(18,16, '创建考试',   'exam:add',           2, NULL,          NULL,          2),
-(19, 0, '数据分析',   'data:manage',        1, '/dashboard',  'DataAnalysis',4),
-(20,19, '数据看板',   'data:dashboard',     1, '/dashboard',  'PieChart',    1),
-(21, 0, 'AI助手',     'ai:assistant',       1, '/ai',         'MagicStick',  5),
-(22, 0, '系统日志',   'log:list',           1, '/log',        'Document',    6);
+-- 系统管理
+(1,  0, '系统管理',   'system:manage',      1, '/system',      'Setting',      1),
+(2,  1, '用户管理',   'user:list',           1, '/user',        'User',         1),
+(3,  2, '添加用户',   'user:add',            2, NULL,           NULL,           1),
+(4,  2, '编辑用户',   'user:edit',           2, NULL,           NULL,           2),
+(5,  2, '删除用户',   'user:delete',         2, NULL,           NULL,           3),
+(6,  1, '角色管理',   'role:list',           1, '/role',        'UserFilled',   2),
+(7,  6, '添加角色',   'role:add',            2, NULL,           NULL,           1),
+(8,  6, '编辑角色',   'role:edit',           2, NULL,           NULL,           2),
+(9,  6, '删除角色',   'role:delete',         2, NULL,           NULL,           3),
+-- 课程管理
+(10, 0, '课程管理',   'course:manage',       1, '/course',      'Reading',      2),
+(11, 10, '课程列表',   'course:list',         1, '/course/list', 'List',         1),
+(12, 10, '添加课程',   'course:add',          2, NULL,           NULL,           2),
+(13, 10, '编辑课程',   'course:edit',         2, NULL,           NULL,           3),
+(14, 10, '删除课程',   'course:delete',       2, NULL,           NULL,           4),
+(15, 10, '章节管理',   'chapter:manage',      1, '/chapter',     'FolderOpened', 5),
+(16, 10, '先修关系',   'prerequisite:manage', 1, '/prerequisite','Share',        6),
+-- 考试管理
+(17, 0, '考试管理',   'exam:manage',         1, '/exam',        'EditPen',      3),
+(18, 17, '考试列表',   'exam:list',           1, '/exam/list',   'List',         1),
+(19, 17, '创建考试',   'exam:add',            2, NULL,           NULL,           2),
+(20, 17, '批改试卷',   'exam:grade',          2, NULL,           NULL,           3),
+-- 学生功能
+(21, 0, '选课管理',   'enrollment:manage',   1, '/enrollment',  'Notebook',     4),
+(22, 0, '我的课程',   'mycourse:manage',     1, '/mycourse',    'Collection',   5),
+-- 数据分析
+(23, 0, '数据分析',   'data:manage',         1, '/dashboard',   'DataAnalysis', 6),
+(24, 23, '数据看板',   'data:dashboard',      1, '/dashboard',   'PieChart',     1),
+-- 考试管理（补充）
+(28, 17, '编辑考试',   'exam:edit',           2, NULL,           NULL,           4),
+(29, 17, '删除考试',   'exam:delete',         2, NULL,           NULL,           5),
+-- 其他
+(25, 0, 'AI助手',     'ai:assistant',        1, '/ai',          'MagicStick',   7),
+(27, 0, '系统日志',   'log:list',            1, '/log',         'Document',     9),
+-- 用户类型细分权限
+(32, 2, '管理学生',   'user:manage-students', 2, NULL,           NULL,           4),
+(33, 2, '管理教师',   'user:manage-teachers', 2, NULL,           NULL,           5),
+-- 考试补充权限
+(34, 17, '提交考试',   'exam:submit',          2, NULL,           NULL,           20),
+(35, 17, '查看考试成绩', 'exam:view-scores',   2, NULL,           NULL,           22);
 
 -- 角色权限关联（管理员拥有所有权限）
 INSERT INTO `t_sys_role_permission` (`role_id`, `perm_id`) VALUES
-(1,1),(1,2),(1,3),(1,4),(1,5),(1,6),(1,7),(1,8),(1,9),(1,10),
-(1,11),(1,12),(1,13),(1,14),(1,15),(1,16),(1,17),(1,18),
-(1,19),(1,20),(1,21),(1,22);
+(1,1),(1,2),(1,3),(1,4),(1,5),(1,6),(1,7),(1,8),(1,9),
+(1,10),(1,11),(1,12),(1,13),(1,14),(1,15),(1,16),
+(1,17),(1,18),(1,19),(1,20),(1,28),(1,29),
+(1,21),(1,22),(1,23),(1,24),(1,25),(1,27),
+(1,32),(1,33);
 
--- 教师权限
+-- 教师权限（课程管理、考试管理含批改/编辑/删除、数据分析、AI助手、角色查看）
 INSERT INTO `t_sys_role_permission` (`role_id`, `perm_id`) VALUES
-(2,11),(2,12),(2,13),(2,14),(2,16),(2,17),(2,18),(2,19),(2,20),(2,21);
+(2,10),(2,11),(2,12),(2,13),(2,14),(2,15),(2,16),
+(2,17),(2,18),(2,19),(2,20),(2,28),(2,29),
+(2,23),(2,24),(2,25),(2,6),
+(2,32);
 
--- 学生权限
+-- 学生权限（课程浏览、考试参加、选课、我的课程、数据看板、AI助手、提交考试、查看成绩）
 INSERT INTO `t_sys_role_permission` (`role_id`, `perm_id`) VALUES
-(3,12),(3,17),(3,19),(3,20),(3,21);
+(3,11),(3,18),(3,21),(3,22),(3,24),(3,25),(3,34),(3,35);
 
 -- 管理员用户（密码：123456，MD5+盐加密）
 INSERT INTO `t_sys_user` (`id`, `username`, `password`, `real_name`, `email`, `phone`, `user_type`, `status`) VALUES
@@ -316,28 +354,37 @@ INSERT INTO `t_sys_user_role` (`user_id`, `role_id`) VALUES
 (6, 3);
 
 -- 课程数据
-INSERT INTO `t_course` (`id`, `course_name`, `teacher_id`, `category`, `description`, `price`, `total_hours`, `student_count`, `rating`, `tags`, `difficulty`, `status`, `publish_time`) VALUES
-(1, 'Java从入门到精通', 2, '编程开发', '全面系统的Java编程课程，涵盖Java基础、面向对象、集合框架、多线程、网络编程等核心内容。', 299.00, 80, 156, 4.8, '["Java","编程","后端开发"]', 2, 1, '2025-01-15 00:00:00'),
-(2, 'Spring Boot 3.x 实战', 2, '编程开发', '深入学习Spring Boot 3.x框架，掌握企业级应用开发的核心技能，包括自动配置、数据访问、安全、微服务等。', 399.00, 60, 98, 4.6, '["SpringBoot","微服务","企业级"]', 3, 1, '2025-02-20 00:00:00'),
-(3, 'Vue3 + Element Plus 前端开发', 3, '前端开发', '从零开始学习Vue3框架，结合Element Plus组件库，打造现代化前端应用。', 259.00, 50, 132, 4.7, '["Vue3","前端","ElementPlus"]', 2, 1, '2025-03-10 00:00:00'),
-(4, '数据结构与算法精讲', 3, '计算机基础', '系统学习常用数据结构和经典算法，提升编程思维和面试竞争力。', 359.00, 70, 85, 4.9, '["算法","数据结构","面试"]', 4, 1, '2025-01-01 00:00:00'),
-(5, 'Python数据分析实战', 2, '数据科学', '使用Python进行数据分析、可视化和机器学习入门，掌握Pandas、NumPy、Matplotlib等工具。', 329.00, 55, 110, 4.5, '["Python","数据分析","机器学习"]', 2, 1, '2025-04-01 00:00:00'),
-(6, 'MySQL数据库深度解析', 3, '数据库', '深入理解MySQL数据库原理，掌握SQL优化、索引设计、事务管理、主从复制等高级特性。', 279.00, 45, 72, 4.4, '["MySQL","数据库","SQL优化"]', 3, 1, '2025-05-01 00:00:00');
+-- 课程分类数据
+INSERT INTO `t_course_category` (`category_name`, `sort_order`) VALUES
+('编程开发', 1),
+('前端开发', 2),
+('数据科学', 3),
+('计算机基础', 4),
+('数据库', 5);
+
+-- 课程数据
+INSERT INTO `t_course` (`id`, `course_name`, `teacher_id`, `category`, `description`, `total_hours`, `student_count`, `rating`, `tags`, `difficulty`, `status`, `publish_time`) VALUES
+(1, 'Java从入门到精通', 2, '编程开发', '全面系统的Java编程课程，涵盖Java基础、面向对象、集合框架、多线程、网络编程等核心内容。', 80, 156, 4.8, '["Java","编程","后端开发"]', 2, 1, '2025-01-15 00:00:00'),
+(2, 'Spring Boot 3.x 实战', 2, '编程开发', '深入学习Spring Boot 3.x框架，掌握企业级应用开发的核心技能，包括自动配置、数据访问、安全、微服务等。', 60, 98, 4.6, '["SpringBoot","微服务","企业级"]', 3, 1, '2025-02-20 00:00:00'),
+(3, 'Vue3 + Element Plus 前端开发', 3, '前端开发', '从零开始学习Vue3框架，结合Element Plus组件库，打造现代化前端应用。', 50, 132, 4.7, '["Vue3","前端","ElementPlus"]', 2, 1, '2025-03-10 00:00:00'),
+(4, '数据结构与算法精讲', 3, '计算机基础', '系统学习常用数据结构和经典算法，提升编程思维和面试竞争力。', 70, 85, 4.9, '["算法","数据结构","面试"]', 4, 1, '2025-01-01 00:00:00'),
+(5, 'Python数据分析实战', 2, '数据科学', '使用Python进行数据分析、可视化和机器学习入门，掌握Pandas、NumPy、Matplotlib等工具。', 55, 110, 4.5, '["Python","数据分析","机器学习"]', 2, 1, '2025-04-01 00:00:00'),
+(6, 'MySQL数据库深度解析', 3, '数据库', '深入理解MySQL数据库原理，掌握SQL优化、索引设计、事务管理、主从复制等高级特性。', 45, 72, 4.4, '["MySQL","数据库","SQL优化"]', 3, 1, '2025-05-01 00:00:00');
 
 -- 章节数据（课程1）
-INSERT INTO `t_chapter` (`id`, `course_id`, `parent_id`, `chapter_name`, `chapter_type`, `duration`, `sort_order`, `is_free`) VALUES
-(1,  1, 0, '第一章 Java语言基础', 1, 120, 1, 1),
-(2,  1, 1, '1.1 Java发展史与开发环境搭建', 2, 30, 1, 1),
-(3,  1, 1, '1.2 基本数据类型与运算符', 2, 45, 2, 0),
-(4,  1, 1, '1.3 流程控制语句', 2, 45, 3, 0),
-(5,  1, 0, '第二章 面向对象编程', 1, 180, 2, 0),
-(6,  1, 5, '2.1 类与对象', 2, 60, 1, 0),
-(7,  1, 5, '2.2 继承与多态', 2, 60, 2, 0),
-(8,  1, 5, '2.3 接口与抽象类', 2, 60, 3, 0),
-(9,  1, 0, '第三章 集合框架', 1, 150, 3, 0),
-(10, 1, 9, '3.1 List集合详解', 2, 50, 1, 0),
-(11, 1, 9, '3.2 Map与Set', 2, 50, 2, 0),
-(12, 1, 9, '3.3 Stream流操作', 2, 50, 3, 0);
+INSERT INTO `t_chapter` (`id`, `course_id`, `parent_id`, `chapter_name`, `chapter_type`, `duration`, `sort_order`) VALUES
+(1,  1, 0, '第一章 Java语言基础', 1, 120, 1),
+(2,  1, 1, '1.1 Java发展史与开发环境搭建', 2, 30, 1),
+(3,  1, 1, '1.2 基本数据类型与运算符', 2, 45, 2),
+(4,  1, 1, '1.3 流程控制语句', 2, 45, 3),
+(5,  1, 0, '第二章 面向对象编程', 1, 180, 2),
+(6,  1, 5, '2.1 类与对象', 2, 60, 1),
+(7,  1, 5, '2.2 继承与多态', 2, 60, 2),
+(8,  1, 5, '2.3 接口与抽象类', 2, 60, 3),
+(9,  1, 0, '第三章 集合框架', 1, 150, 3),
+(10, 1, 9, '3.1 List集合详解', 2, 50, 1),
+(11, 1, 9, '3.2 Map与Set', 2, 50, 2),
+(12, 1, 9, '3.3 Stream流操作', 2, 50, 3);
 
 -- 学生选课数据
 INSERT INTO `t_student_course` (`student_id`, `course_id`, `progress`, `completed_chapters`, `enroll_time`, `status`) VALUES
@@ -395,5 +442,23 @@ INSERT INTO `t_course_prerequisite` (`course_id`, `prerequisite_id`, `relation_t
 -- MySQL数据库深度解析 的先修课程：Java从入门到精通、Spring Boot 3.x 实战
 (6, 1, '前置知识', '数据库开发需要编程基础', 0.85, 'ai'),
 (6, 2, '前置知识', 'Spring Boot中常用数据库操作，需要先掌握MySQL', 0.90, 'ai');
+
+-- ============================================================
+-- 修复：确保用户 userType 和 roleId 一致
+-- ============================================================
+UPDATE t_sys_user_role ur
+INNER JOIN t_sys_user u ON ur.user_id = u.id
+SET ur.role_id = 1
+WHERE u.deleted = 0 AND u.user_type = 1 AND ur.role_id != 1;
+
+UPDATE t_sys_user_role ur
+INNER JOIN t_sys_user u ON ur.user_id = u.id
+SET ur.role_id = 2
+WHERE u.deleted = 0 AND u.user_type = 2 AND ur.role_id != 2;
+
+UPDATE t_sys_user_role ur
+INNER JOIN t_sys_user u ON ur.user_id = u.id
+SET ur.role_id = 3
+WHERE u.deleted = 0 AND u.user_type = 3 AND ur.role_id != 3;
 
 

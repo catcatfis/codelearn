@@ -1,10 +1,15 @@
 package com.cupk.codelearn.module.ai.controller;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.cupk.codelearn.common.result.R;
 import com.cupk.codelearn.module.ai.service.AiService;
 import com.cupk.codelearn.module.course.entity.Course;
-import com.cupk.codelearn.module.course.entity.CoursePrerequisite;
-import com.cupk.codelearn.module.course.service.CoursePrerequisiteService;
+import com.cupk.codelearn.module.exam.entity.Exam;
+import com.cupk.codelearn.module.exam.mapper.ExamMapper;
+import com.cupk.codelearn.module.examrecord.entity.ExamRecord;
+import com.cupk.codelearn.module.examrecord.mapper.ExamRecordMapper;
+import com.cupk.codelearn.module.prerequisite.entity.CoursePrerequisite;
+import com.cupk.codelearn.module.prerequisite.service.CoursePrerequisiteService;
 import com.cupk.codelearn.module.course.service.CourseService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
@@ -12,9 +17,12 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -33,10 +41,13 @@ public class AIController {
     private final ObjectMapper objectMapper;
     private final CourseService courseService;
     private final CoursePrerequisiteService coursePrerequisiteService;
+    private final ExamRecordMapper examRecordMapper;
+    private final ExamMapper examMapper;
     private static final Random RANDOM = new Random();
 
     @Operation(summary = "AI智能问答（同步）")
     @PostMapping("/chat")
+    @PreAuthorize("hasAuthority('ai:assistant')")
     public R<Map<String, Object>> chat(@RequestBody Map<String, String> request) {
         String question = request.getOrDefault("question", "");
         String answer = aiService.chat(question);
@@ -49,6 +60,7 @@ public class AIController {
 
     @Operation(summary = "AI智能问答（流式SSE）")
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @PreAuthorize("hasAuthority('ai:assistant')")
     public SseEmitter chatStream(@RequestBody Map<String, String> request) {
         String question = request.getOrDefault("question", "");
         return aiService.chatStream(question);
@@ -56,27 +68,171 @@ public class AIController {
 
     @Operation(summary = "AI学习建议")
     @GetMapping("/study-advice")
+    @PreAuthorize("hasAuthority('ai:assistant')")
     public R<Map<String, Object>> studyAdvice(@RequestParam Long studentId,
                                                @RequestParam(required = false) Long courseId) {
+        // 计算学生平均分（与首页一致：只统计章节测试 examType=2 和期末考试 examType=3）
+        BigDecimal avgScore = calculateAvgScore(studentId);
+        double avg = avgScore != null ? avgScore.doubleValue() : 0.0;
+
         Map<String, Object> advice = new HashMap<>();
         advice.put("studentId", studentId);
-        advice.put("advice", generateStudyAdvice());
-        advice.put("focusPoints", List.of(
-                "建议每日学习2-3小时，保持持续学习节奏",
-                "注重实践练习，完成每章节的编程作业",
-                "定期复习知识点，制作思维导图",
-                "参与课程讨论区，与同学交流学习心得"
-        ));
-        advice.put("nextSteps", List.of(
-                "完成当前章节的课后练习",
-                "预习下一章节的基础概念",
-                "查看推荐的相关课程"
-        ));
+        advice.put("avgScore", avg);
+        advice.put("advice", generatePersonalizedAdvice(avg));
+        advice.put("focusPoints", generateFocusPoints(avg));
+        advice.put("nextSteps", generateNextSteps(avg));
         return R.ok(advice);
+    }
+
+    /**
+     * 计算学生平均分（与首页/数据分析页一致：只统计章节测试和期末考试）
+     */
+    private BigDecimal calculateAvgScore(Long studentId) {
+        List<ExamRecord> records = examRecordMapper.selectList(
+                new LambdaQueryWrapper<ExamRecord>()
+                        .eq(ExamRecord::getStudentId, studentId)
+                        .isNotNull(ExamRecord::getScore));
+        if (records.isEmpty()) {
+            return null;
+        }
+        // 只统计章节测试(2)和期末考试(3)
+        List<Long> examIds = records.stream().map(ExamRecord::getExamId).distinct().collect(Collectors.toList());
+        if (examIds.isEmpty()) return null;
+        List<Exam> exams = examMapper.selectList(
+                new LambdaQueryWrapper<Exam>()
+                        .in(Exam::getId, examIds)
+                        .in(Exam::getExamType, Arrays.asList(2, 3)));
+        Set<Long> validExamIds = exams.stream().map(Exam::getId).collect(Collectors.toSet());
+
+        List<ExamRecord> validRecords = records.stream()
+                .filter(r -> validExamIds.contains(r.getExamId()))
+                .collect(Collectors.toList());
+        if (validRecords.isEmpty()) return null;
+
+        BigDecimal total = validRecords.stream()
+                .map(r -> r.getScore().add(r.getSubjectiveScore() != null ? r.getSubjectiveScore() : BigDecimal.ZERO))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return total.divide(new BigDecimal(validRecords.size()), 1, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * 根据平均分生成个性化建议
+     */
+    private String generatePersonalizedAdvice(double avg) {
+        if (avg == 0) {
+            return "## 欢迎开始学习！\n\n"
+                    + "你目前还没有参加考试记录。建议从基础课程开始，"
+                    + "按部就班地完成每个章节的学习和测试，逐步建立知识体系。";
+        } else if (avg < 60) {
+            return "## 学习建议\n\n"
+                    + "你的当前平均分为 **" + avg + "** 分，还有较大的提升空间。\n\n"
+                    + "**主要原因分析：**\n"
+                    + "- 基础概念理解不够扎实\n"
+                    + "- 课后练习完成率较低\n"
+                    + "- 知识点之间的联系没有建立起来\n\n"
+                    + "**改进方向：** 建议回归教材，重新梳理基础概念，多做课后练习巩固。";
+        } else if (avg < 75) {
+            return "## 学习建议\n\n"
+                    + "你的当前平均分为 **" + avg + "** 分，处于中等水平。\n\n"
+                    + "**现状分析：**\n"
+                    + "- 基础知识掌握尚可，但存在薄弱点\n"
+                    + "- 部分章节测试成绩不稳定\n"
+                    + "- 综合应用能力有待提升\n\n"
+                    + "**改进方向：** 针对错题进行专项复习，加强知识点的串联和应用。";
+        } else if (avg < 85) {
+            return "## 学习建议\n\n"
+                    + "你的当前平均分为 **" + avg + "** 分，表现良好！\n\n"
+                    + "**现状分析：**\n"
+                    + "- 基础知识掌握较扎实\n"
+                    + "- 大部分章节测试成绩稳定\n"
+                    + "- 具备一定的综合应用能力\n\n"
+                    + "**提升方向：** 可以尝试挑战更高难度的题目，拓展知识深度。";
+        } else {
+            return "## 学习建议\n\n"
+                    + "你的当前平均分为 **" + avg + "** 分，表现优秀！\n\n"
+                    + "**现状分析：**\n"
+                    + "- 基础知识掌握非常扎实\n"
+                    + "- 章节测试和期末考试成绩优异\n"
+                    + "- 综合应用能力强\n\n"
+                    + "**提升方向：** 可以尝试进阶课程，或者参与实际项目锻炼工程能力。";
+        }
+    }
+
+    private List<String> generateFocusPoints(double avg) {
+        if (avg == 0) {
+            return List.of(
+                    "制定学习计划，保持每日学习的节奏",
+                    "先完成基础章节的视频学习和课后测试",
+                    "遇到不懂的问题及时在讨论区提问"
+            );
+        } else if (avg < 60) {
+            return List.of(
+                    "回归教材，重新梳理基础概念和核心知识点",
+                    "针对错题进行专项复习，建立错题本",
+                    "每天至少完成 1-2 道编程练习",
+                    "积极参与课程讨论，向老师和同学请教"
+            );
+        } else if (avg < 75) {
+            return List.of(
+                    "分析错题，找出知识薄弱点并针对性复习",
+                    "加强知识点之间的联系，构建知识体系",
+                    "适当增加练习难度，提升解题能力",
+                    "定期回顾已学内容，防止遗忘"
+            );
+        } else if (avg < 85) {
+            return List.of(
+                    "保持当前学习节奏，继续巩固基础知识",
+                    "尝试挑战更高难度的算法和项目",
+                    "关注知识的实际应用场景",
+                    "可以提前预习下一阶段的课程内容"
+            );
+        } else {
+            return List.of(
+                    "保持领先优势，尝试进阶课程",
+                    "参与开源项目或实战项目锻炼工程能力",
+                    "帮助其他同学解答问题，教学相长",
+                    "关注行业动态，拓展技术视野"
+            );
+        }
+    }
+
+    private List<String> generateNextSteps(double avg) {
+        if (avg == 0) {
+            return List.of(
+                    "完成第一个基础章节的学习",
+                    "完成章节测试，检验学习效果",
+                    "浏览课程讨论区，了解常见问题"
+            );
+        } else if (avg < 60) {
+            return List.of(
+                    "重新学习得分较低的章节",
+                    "完成课后练习和编程作业",
+                    "参加补考或重新测试巩固知识"
+            );
+        } else if (avg < 75) {
+            return List.of(
+                    "针对薄弱章节进行专项复习",
+                    "完成综合练习题",
+                    "准备即将到来的期末考试"
+            );
+        } else if (avg < 85) {
+            return List.of(
+                    "挑战高难度练习题",
+                    "尝试完成综合项目",
+                    "提前预习进阶内容"
+            );
+        } else {
+            return List.of(
+                    "尝试进阶课程或高级专题",
+                    "参与实际项目开发",
+                    "准备技术面试或竞赛"
+            );
+        }
     }
 
     @Operation(summary = "AI自动出题")
     @PostMapping("/generate-questions")
+    @PreAuthorize("hasAuthority('ai:assistant')")
     public R<Map<String, Object>> generateQuestions(@RequestBody Map<String, Object> request) {
         String topic = (String) request.getOrDefault("topic", "Java基础");
         int count = (int) request.getOrDefault("count", 5);
@@ -88,23 +244,13 @@ public class AIController {
                 + "要求：题目互不相同，覆盖该主题的不同知识点，选项要有干扰性。";
 
         String userMsg = String.format("主题：%s，数量：%d，难度：%s", topic, count, difficulty);
-        String aiReply = aiService.chatWithSystemPrompt(systemPrompt, userMsg);
 
         Map<String, Object> result = new HashMap<>();
         result.put("topic", topic);
         result.put("difficulty", difficulty);
 
-        // 如果 AI 返回异常信息（连接超时、API 错误等），自动降级到本地 Mock 生成
-        if (aiReply == null || aiReply.contains("AI 调用异常") || aiReply.contains("AI API 返回错误")) {
-            log.info("AI API 不可用，自动降级到本地 Mock 生成试题");
-            List<Map<String, Object>> mockQuestions = aiService.generateMockQuestions(topic, count, difficulty);
-            result.put("questions", mockQuestions);
-            result.put("totalCount", mockQuestions.size());
-            result.put("source", "mock");
-            return R.ok(result);
-        }
-
         try {
+            String aiReply = aiService.chatWithSystemPrompt(systemPrompt, userMsg);
             String json = aiReply;
             if (json.contains("[")) {
                 json = json.substring(json.indexOf("["));
@@ -121,18 +267,15 @@ public class AIController {
             result.put("totalCount", questions.size());
             result.put("source", "ai");
         } catch (Exception e) {
-            log.warn("AI 出题解析失败: {}, 降级到本地 Mock", e.getMessage());
-            // 解析失败时自动降级到本地 Mock
-            List<Map<String, Object>> mockQuestions = aiService.generateMockQuestions(topic, count, difficulty);
-            result.put("questions", mockQuestions);
-            result.put("totalCount", mockQuestions.size());
-            result.put("source", "mock");
+            log.warn("AI 出题失败: {}", e.getMessage());
+            return R.error("AI 出题失败: " + e.getMessage());
         }
         return R.ok(result);
     }
 
     @Operation(summary = "AI知识图谱分析")
     @GetMapping("/knowledge-graph")
+    @PreAuthorize("hasAuthority('ai:assistant')")
     public R<Map<String, Object>> knowledgeGraph(@RequestParam Long studentId) {
         Map<String, Object> graph = new HashMap<>();
         graph.put("studentId", studentId);
@@ -182,6 +325,7 @@ public class AIController {
 
     @Operation(summary = "AI学习路径规划")
     @GetMapping("/learning-path")
+    @PreAuthorize("hasAuthority('ai:assistant')")
     public R<Map<String, Object>> learningPath(@RequestParam Long studentId,
                                                 @RequestParam String goal) {
         String systemPrompt = "你是一个专业的学习路径规划师。请根据用户的学习目标，生成一个详细的学习路径。"
@@ -190,13 +334,13 @@ public class AIController {
                 + "请规划 3-5 个阶段，每个阶段的 duration 用中文（如 '2周'、'1个月'），content 要详细具体。";
 
         String userMsg = "我的学习目标是：" + goal;
-        String aiReply = aiService.chatWithSystemPrompt(systemPrompt, userMsg);
 
         Map<String, Object> result = new HashMap<>();
         result.put("studentId", studentId);
         result.put("goal", goal);
 
         try {
+            String aiReply = aiService.chatWithSystemPrompt(systemPrompt, userMsg);
             // 提取 JSON 数组（兼容大模型返回带 markdown 代码块的情况）
             String json = aiReply;
             if (json.contains("[")) {
@@ -205,13 +349,12 @@ public class AIController {
             if (json.endsWith("]")) {
                 json = json.substring(0, json.lastIndexOf("]") + 1);
             }
-            result.put("stages", objectMapper.readValue(json, List.class));
+            List<?> stages = objectMapper.readValue(json, List.class);
+            result.put("stages", stages);
+            result.put("source", "ai");
         } catch (Exception e) {
-            log.warn("AI 学习路径解析失败，使用默认路径: {}", e.getMessage());
-            // 兜底：返回默认路径
-            result.put("stages", List.of(
-                    Map.of("stage", 1, "name", "基础入门", "duration", "2周", "content", aiReply)
-            ));
+            log.warn("AI 学习路径生成失败: {}", e.getMessage());
+            return R.error("AI 学习路径生成失败: " + e.getMessage());
         }
         return R.ok(result);
     }
@@ -247,20 +390,50 @@ public class AIController {
                + "4. 向老师请教疑难问题\n继续加油！";
     }
 
-    private String generateStudyAdvice() {
-        String[] advices = {
-            "根据你的学习进度，建议重点复习面向对象编程的核心概念，"
-            + "特别是多态和接口的应用场景。",
+    private List<Map<String, Object>> generateMockLearningPath(String goal) {
+        log.info("使用本地 Mock 生成学习路径，目标: {}", goal);
+        List<Map<String, Object>> stages = new ArrayList<>();
 
-            "你在集合框架部分的学习进度较快，可以尝试挑战更高难度的算法题目来巩固知识。",
+        if (goal == null || goal.isEmpty()) {
+            goal = "Java高级工程师";
+        }
 
-            "多线程编程是你的薄弱环节，建议通过实际项目练习来加深理解，"
-            + "可以从简单的生产者-消费者模型开始。",
+        if (goal.toLowerCase().contains("java") || goal.toLowerCase().contains("后端") || goal.toLowerCase().contains("spring")) {
+            stages.add(Map.of("stage", 1, "name", "Java 基础夯实", "duration", "3周",
+                    "content", "系统学习 Java 基本语法、面向对象思想（封装、继承、多态）、集合框架、异常处理和 IO 流。完成 50+ 基础练习题，掌握常用 API 的使用。"));
+            stages.add(Map.of("stage", 2, "name", "数据库与 SQL", "duration", "2周",
+                    "content", "学习 MySQL 数据库操作、SQL 语句编写、索引优化、事务管理。了解 JDBC 和数据库连接池的使用。"));
+            stages.add(Map.of("stage", 3, "name", "Web 开发入门", "duration", "3周",
+                    "content", "学习 Servlet/JSP 基础、HTTP 协议、RESTful API 设计。掌握前端基础（HTML/CSS/JavaScript），理解前后端交互。"));
+            stages.add(Map.of("stage", 4, "name", "Spring 框架全家桶", "duration", "4周",
+                    "content", "深入学习 Spring Core（IoC/DI/AOP）、Spring MVC、Spring Boot 自动配置。学习 MyBatis/MyBatis-Plus 数据库操作。完成一个完整的 CRUD 项目。"));
+            stages.add(Map.of("stage", 5, "name", "项目实战与进阶", "duration", "4周",
+                    "content", "完成 2-3 个综合项目（如电商系统、博客平台），学习 Redis 缓存、消息队列、Docker 部署。阅读开源项目源码，建立自己的技术博客。"));
+        } else if (goal.toLowerCase().contains("前端") || goal.toLowerCase().contains("vue") || goal.toLowerCase().contains("react")) {
+            stages.add(Map.of("stage", 1, "name", "前端基础", "duration", "3周",
+                    "content", "系统学习 HTML5、CSS3、JavaScript ES6+ 语法。掌握 Flex/Grid 布局、响应式设计和浏览器调试技巧。"));
+            stages.add(Map.of("stage", 2, "name", "框架学习", "duration", "3周",
+                    "content", "学习 Vue3 Composition API、React Hooks（根据你的选择）。掌握组件化开发、路由管理、状态管理（Pinia/Redux）。"));
+            stages.add(Map.of("stage", 3, "name", "工程化与工具链", "duration", "2周",
+                    "content", "学习 Webpack/Vite 构建工具、ESLint 代码规范、Git 版本控制。了解 npm 包管理和 Monorepo 架构。"));
+            stages.add(Map.of("stage", 4, "name", "TypeScript 与进阶", "duration", "3周",
+                    "content", "学习 TypeScript 类型系统、泛型、装饰器。学习性能优化、SSR 服务端渲染、单元测试。"));
+            stages.add(Map.of("stage", 5, "name", "全栈与部署", "duration", "3周",
+                    "content", "学习 Node.js 后端基础、数据库操作。完成全栈项目并部署到云服务器（Nginx + PM2）。建立个人作品集网站。"));
+        } else {
+            stages.add(Map.of("stage", 1, "name", "编程基础", "duration", "3周",
+                    "content", "选择一门编程语言（推荐 Python 或 Java），系统学习基本语法、数据类型、控制流程、函数和面向对象编程。"));
+            stages.add(Map.of("stage", 2, "name", "数据结构与算法", "duration", "4周",
+                    "content", "学习数组、链表、栈、队列、树、图等数据结构。掌握排序、查找、动态规划等常用算法。每天刷 2-3 道 LeetCode。"));
+            stages.add(Map.of("stage", 3, "name", "数据库基础", "duration", "2周",
+                    "content", "学习关系型数据库（MySQL）和非关系型数据库（Redis/MongoDB）的基本操作和 SQL 语句。"));
+            stages.add(Map.of("stage", 4, "name", "框架与工具", "duration", "4周",
+                    "content", "根据方向学习对应的开发框架（Web/移动端/数据分析）。掌握版本控制（Git）、Linux 基本命令和开发环境搭建。"));
+            stages.add(Map.of("stage", 5, "name", "项目实战", "duration", "4周",
+                    "content", "完成 2-3 个完整项目，从需求分析、设计、编码到测试部署全流程实践。总结学习笔记，准备技术面试。"));
+        }
 
-            "你的考试成绩稳步提升！继续保持当前学习节奏，"
-            + "注意定期回顾之前学过的知识点，做好知识体系的串联。"
-        };
-        return advices[RANDOM.nextInt(advices.length)];
+        return stages;
     }
 
     private List<Map<String, Object>> generateQuestions(String topic, int count, String difficulty) {

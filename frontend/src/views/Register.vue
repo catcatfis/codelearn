@@ -3,7 +3,7 @@
     <div class="register-container">
       <div class="register-left">
         <div class="brand">
-          <h1>CodeLearn</h1>
+          <h1>码上学</h1>
           <p>智能编程学习平台</p>
         </div>
         <div class="features">
@@ -25,7 +25,7 @@
       <div class="register-right">
         <div class="register-form-wrapper">
           <h2>用户注册</h2>
-          <p class="subtitle">创建您的 CodeLearn 账号</p>
+          <p class="subtitle">创建您的 码上学 账号</p>
 
           <el-form :model="form" :rules="rules" ref="formRef" label-position="top">
             <el-form-item label="用户名" prop="username">
@@ -134,7 +134,7 @@ const handleRegister = async () => {
 <style scoped>
 .register-page {
   min-height: 100vh;
-  background: linear-gradient(135deg, #f0f7f0 0%, #e8f5e9 100%);
+  background: var(--color-bg-page);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -153,7 +153,7 @@ const handleRegister = async () => {
 
 .register-left {
   width: 360px;
-  background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-light) 100%);
+  background: var(--color-primary);
   color: #fff;
   padding: 60px 40px;
   display: flex;

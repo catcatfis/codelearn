@@ -31,7 +31,6 @@ public class Chapter implements Serializable {
     private String content;
     private Integer duration;
     private Integer sortOrder;
-    private Integer isFree;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
 
@@ -40,4 +39,7 @@ public class Chapter implements Serializable {
 
     @TableField(exist = false)
     private List<Chapter> children = new ArrayList<>();  // 子章节列表（树形结构）
+
+    @TableField(exist = false)
+    private String quizJson;  // 随堂测验题目JSON（从 content 解析，仅 chapterType=3）
 }

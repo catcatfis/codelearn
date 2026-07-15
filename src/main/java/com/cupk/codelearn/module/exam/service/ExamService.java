@@ -5,50 +5,80 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.cupk.codelearn.module.course.entity.Course;
 import com.cupk.codelearn.module.course.mapper.CourseMapper;
+import com.cupk.codelearn.module.enrollment.entity.StudentCourse;
+import com.cupk.codelearn.module.enrollment.mapper.StudentCourseMapper;
 import com.cupk.codelearn.module.exam.entity.Exam;
-import com.cupk.codelearn.module.exam.entity.ExamRecord;
 import com.cupk.codelearn.module.exam.mapper.ExamMapper;
-import com.cupk.codelearn.module.exam.mapper.ExamRecordMapper;
+import com.cupk.codelearn.module.user.entity.SysUser;
+import com.cupk.codelearn.module.user.mapper.SysUserMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.Collectors;
 
 /**
- * 考试管理服务
+ * 考试管理服务（考试CRUD）
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ExamService extends ServiceImpl<ExamMapper, Exam> {
 
     private final ExamMapper examMapper;
-    private final ExamRecordMapper examRecordMapper;
     private final CourseMapper courseMapper;
+    private final SysUserMapper sysUserMapper;
+    private final StudentCourseMapper studentCourseMapper;
 
     /**
      * 分页查询考试，填充课程名称和状态
+     * 如果是学生角色，只返回该学生已选修课程的考试
      */
-    public Page<Exam> pageWithDetails(int page, int size, Long courseId) {
+    public Page<Exam> pageWithDetails(int page, int size, Long courseId, Integer examType) {
+        String username = SecurityContextHolder.getContext().getAuthentication().getName();
+        SysUser currentUser = sysUserMapper.selectOne(
+                new LambdaQueryWrapper<SysUser>()
+                        .eq(SysUser::getUsername, username)
+                        .eq(SysUser::getDeleted, 0));
+
         LambdaQueryWrapper<Exam> wrapper = new LambdaQueryWrapper<Exam>()
                 .eq(courseId != null, Exam::getCourseId, courseId)
-                .orderByDesc(Exam::getCreateTime);
+                .eq(examType != null, Exam::getExamType, examType);
+
+        if (currentUser != null && currentUser.getUserType() == 3) {
+            List<Long> enrolledCourseIds = studentCourseMapper.selectList(
+                    new LambdaQueryWrapper<StudentCourse>()
+                            .eq(StudentCourse::getStudentId, currentUser.getId())
+                            .in(StudentCourse::getStatus, Arrays.asList(1, 2)))
+                    .stream()
+                    .map(StudentCourse::getCourseId)
+                    .collect(Collectors.toList());
+
+            if (enrolledCourseIds.isEmpty()) {
+                Page<Exam> emptyPage = new Page<>(page, size);
+                emptyPage.setRecords(new ArrayList<>());
+                emptyPage.setTotal(0);
+                return emptyPage;
+            }
+            wrapper.in(Exam::getCourseId, enrolledCourseIds);
+        }
+
+        wrapper.orderByDesc(Exam::getCreateTime);
         Page<Exam> result = examMapper.selectPage(new Page<>(page, size), wrapper);
         LocalDateTime now = LocalDateTime.now();
 
-        // 填充课程名称
         List<Long> courseIds = result.getRecords().stream()
                 .map(Exam::getCourseId)
                 .filter(id -> id != null)
                 .distinct()
                 .collect(Collectors.toList());
-        Map<Long, String> courseNameMap = new java.util.HashMap<>();
+        Map<Long, String> courseNameMap = new HashMap<>();
         if (!courseIds.isEmpty()) {
-            List<Course> courses = courseMapper.selectBatchIds(courseIds);
+            List<Course> courses = courseMapper.selectList(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<Course>().in("id", courseIds));
             courseNameMap = courses.stream()
                     .collect(Collectors.toMap(Course::getId, Course::getCourseName));
         }
@@ -62,9 +92,6 @@ public class ExamService extends ServiceImpl<ExamMapper, Exam> {
         return result;
     }
 
-    /**
-     * 查询考试详情，填充课程名称和状态
-     */
     public Exam getDetail(Long id) {
         Exam exam = examMapper.selectById(id);
         if (exam != null) {
@@ -79,18 +106,12 @@ public class ExamService extends ServiceImpl<ExamMapper, Exam> {
         return exam;
     }
 
-    /**
-     * 创建考试
-     */
     @Transactional(rollbackFor = Exception.class)
     public Exam createExam(Exam exam) {
         examMapper.insert(exam);
         return exam;
     }
 
-    /**
-     * 更新考试
-     */
     @Transactional(rollbackFor = Exception.class)
     public Exam updateExam(Long id, Exam exam) {
         exam.setId(id);
@@ -98,94 +119,12 @@ public class ExamService extends ServiceImpl<ExamMapper, Exam> {
         return examMapper.selectById(id);
     }
 
-    /**
-     * 删除考试
-     */
     @Transactional(rollbackFor = Exception.class)
     public void deleteExam(Long id) {
         examMapper.deleteById(id);
     }
 
-    /**
-     * 提交考试
-     */
-    @Transactional(rollbackFor = Exception.class)
-    public ExamRecord submitExam(ExamRecord record) {
-        record.setSubmitTime(LocalDateTime.now());
-        record.setStatus(2);
-
-        Exam exam = examMapper.selectById(record.getExamId());
-        if (exam != null && record.getScore() != null) {
-            record.setIsPassed(record.getScore().compareTo(new BigDecimal(exam.getPassScore())) >= 0 ? 1 : 0);
-        }
-
-        LambdaQueryWrapper<ExamRecord> wrapper = new LambdaQueryWrapper<ExamRecord>()
-                .eq(ExamRecord::getExamId, record.getExamId())
-                .eq(ExamRecord::getStudentId, record.getStudentId());
-        ExamRecord existing = examRecordMapper.selectOne(wrapper);
-
-        if (existing != null) {
-            record.setId(existing.getId());
-            examRecordMapper.updateById(record);
-        } else {
-            examRecordMapper.insert(record);
-        }
-        return record;
-    }
-
-    /**
-     * 查询考试记录
-     */
-    public List<ExamRecord> listRecords(Long studentId, Long examId) {
-        return examRecordMapper.selectList(
-                new LambdaQueryWrapper<ExamRecord>()
-                        .eq(studentId != null, ExamRecord::getStudentId, studentId)
-                        .eq(examId != null, ExamRecord::getExamId, examId)
-                        .orderByDesc(ExamRecord::getSubmitTime));
-    }
-
-    /**
-     * 查询学生已提交的考试ID列表
-     */
-    public List<Long> listSubmittedExamIds(Long studentId) {
-        List<ExamRecord> records = examRecordMapper.selectList(
-                new LambdaQueryWrapper<ExamRecord>()
-                        .eq(ExamRecord::getStudentId, studentId)
-                        .select(ExamRecord::getExamId));
-        return records.stream()
-                .map(ExamRecord::getExamId)
-                .distinct()
-                .collect(Collectors.toList());
-    }
-
-    /**
-     * 获取考试统计数据
-     */
-    public Map<String, Object> getStats() {
-        Map<String, Object> stats = new java.util.HashMap<>();
-        stats.put("totalExams", examMapper.selectCount(null));
-        stats.put("totalRecords", examRecordMapper.selectCount(null));
-
-        List<ExamRecord> records = examRecordMapper.selectList(null);
-        BigDecimal avgScore = records.stream()
-                .filter(r -> r.getScore() != null)
-                .map(ExamRecord::getScore)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .divide(new BigDecimal(Math.max(records.size(), 1)), 2, java.math.RoundingMode.HALF_UP);
-        stats.put("avgScore", avgScore);
-
-        long passedCount = records.stream().filter(r -> r.getIsPassed() != null && r.getIsPassed() == 1).count();
-        double passRate = records.isEmpty() ? 0 : (double) passedCount / records.size() * 100;
-        stats.put("passRate", Math.round(passRate * 100.0) / 100.0);
-        stats.put("passedCount", passedCount);
-
-        return stats;
-    }
-
-    /**
-     * 根据当前时间动态计算考试状态
-     */
-    private Integer calculateExamStatus(Exam exam, LocalDateTime now) {
+    public Integer calculateExamStatus(Exam exam, LocalDateTime now) {
         if (exam.getStartTime() == null || exam.getEndTime() == null) {
             return exam.getStatus();
         }
@@ -196,5 +135,20 @@ public class ExamService extends ServiceImpl<ExamMapper, Exam> {
         } else {
             return 1;
         }
+    }
+
+    /**
+     * 根据章节ID查询随堂测验
+     */
+    public Exam getByChapterId(Long chapterId) {
+        Exam exam = examMapper.selectOne(
+                new LambdaQueryWrapper<Exam>()
+                        .eq(Exam::getChapterId, chapterId)
+                        .eq(Exam::getExamType, 1)
+                        .last("LIMIT 1"));
+        if (exam != null) {
+            exam.setStatus(calculateExamStatus(exam, LocalDateTime.now()));
+        }
+        return exam;
     }
 }

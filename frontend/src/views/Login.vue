@@ -22,7 +22,7 @@
 
       <!-- 登录卡片 -->
       <div class="login-card">
-        <h1 class="login-title">CodeLearn</h1>
+        <h1 class="login-title">码上学</h1>
         <p class="login-subtitle">智能编程学习平台</p>
         <el-form :model="form" :rules="rules" ref="formRef" size="large">
           <el-form-item prop="username">
@@ -36,8 +36,7 @@
           </el-form-item>
         </el-form>
         <div class="login-footer">
-          <el-button type="info" link @click="$router.push('/register')">新用户注册</el-button>
-          <el-button type="primary" link @click="showRegister = true">快速注册</el-button>
+          <el-button type="primary" link @click="showRegister = true">注册账号</el-button>
         </div>
       </div>
     </div>
@@ -221,7 +220,7 @@ const handleLogin = async () => {
   try {
     await userStore.login(form.username, form.password)
     ElMessage.success('登录成功')
-    router.push('/dashboard')
+    router.push('/home')
   } catch (e) {
     // 错误已在拦截器中处理
   } finally {
@@ -398,7 +397,7 @@ const handleRegister = async () => {
 
 .login-footer {
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
   margin-top: 16px;
 }

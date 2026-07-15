@@ -42,3 +42,6 @@ application-local.yaml
 application-local.yml
 application-*.local.yaml
 application-*.local.yml
+
+### 用户上传文件 ###
+uploads/

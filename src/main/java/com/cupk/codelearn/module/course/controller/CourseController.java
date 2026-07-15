@@ -4,11 +4,9 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.cupk.codelearn.common.annotation.LogOperation;
 import com.cupk.codelearn.common.result.R;
 import com.cupk.codelearn.module.course.entity.Course;
-import com.cupk.codelearn.module.course.entity.CoursePrerequisite;
-import com.cupk.codelearn.module.course.entity.StudentCourse;
-import com.cupk.codelearn.module.course.service.CoursePrerequisiteService;
 import com.cupk.codelearn.module.course.service.CourseService;
-import com.cupk.codelearn.module.course.service.StudentCourseService;
+import com.cupk.codelearn.module.prerequisite.entity.CoursePrerequisite;
+import com.cupk.codelearn.module.prerequisite.service.CoursePrerequisiteService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -31,10 +29,10 @@ public class CourseController {
 
     private final CourseService courseService;
     private final CoursePrerequisiteService coursePrerequisiteService;
-    private final StudentCourseService studentCourseService;
 
     @Operation(summary = "分页查询课程")
     @GetMapping("/page")
+    @PreAuthorize("isAuthenticated()")
     public R<Page<Course>> page(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size,
@@ -47,6 +45,7 @@ public class CourseController {
 
     @Operation(summary = "课程详情")
     @GetMapping("/{id:[0-9]+}")
+    @PreAuthorize("isAuthenticated()")
     public R<Course> detail(@PathVariable Long id) {
         return R.ok(courseService.getCourseDetail(id));
     }
@@ -54,7 +53,7 @@ public class CourseController {
     @Operation(summary = "新增课程")
     @PostMapping
     @LogOperation(module = "课程管理", operation = "ADD", description = "新增课程")
-    @PreAuthorize("hasAnyRole('ROLE_ADMIN', 'ROLE_TEACHER')")
+    @PreAuthorize("hasAuthority('course:add')")
     public R<Course> add(@RequestBody Course course) {
         Course newCourse = courseService.addCourse(course);
         
@@ -142,17 +141,17 @@ public class CourseController {
     @Operation(summary = "更新课程")
     @PutMapping("/{id}")
     @LogOperation(module = "课程管理", operation = "UPDATE", description = "更新课程")
-    @PreAuthorize("hasAnyRole('ROLE_ADMIN', 'ROLE_TEACHER')")
+    @PreAuthorize("hasAuthority('course:edit')")
     public R<Course> update(@PathVariable Long id, @RequestBody Course course) {
         course.setId(id);
         courseService.updateById(course);
-        return R.ok("更新成功", courseService.getById(id));
+        return R.ok("更新成功", courseService.getCourseDetail(id));
     }
 
     @Operation(summary = "删除课程")
     @DeleteMapping("/{id}")
     @LogOperation(module = "课程管理", operation = "DELETE", description = "删除课程")
-    @PreAuthorize("hasAnyRole('ROLE_ADMIN', 'ROLE_TEACHER')")
+    @PreAuthorize("hasAuthority('course:delete')")
     public R<Void> delete(@PathVariable Long id) {
         courseService.removeById(id);
         return R.ok();
@@ -161,60 +160,9 @@ public class CourseController {
     @Operation(summary = "发布课程")
     @PutMapping("/{id}/publish")
     @LogOperation(module = "课程管理", operation = "UPDATE", description = "发布课程")
-    @PreAuthorize("hasAnyRole('ROLE_ADMIN', 'ROLE_TEACHER')")
+    @PreAuthorize("hasAuthority('course:edit')")
     public R<Course> publish(@PathVariable Long id) {
-        return R.ok("发布成功", courseService.publishCourse(id));
-    }
-
-    @Operation(summary = "课程推荐（协同过滤算法）")
-    @GetMapping("/recommend")
-    public R<List<Course>> recommend(@RequestParam Long studentId,
-                                      @RequestParam(defaultValue = "6") int limit) {
-        return R.ok(courseService.recommendCourses(studentId, limit));
-    }
-
-    @Operation(summary = "热门课程")
-    @GetMapping("/hot")
-    public R<List<Course>> hot(@RequestParam(defaultValue = "6") int limit) {
-        return R.ok(courseService.getHotCourses(limit));
-    }
-
-    @Operation(summary = "学生选课")
-    @PostMapping("/enroll")
-    @LogOperation(module = "课程管理", operation = "ENROLL", description = "学生选课")
-    @PreAuthorize("hasAnyRole('ROLE_ADMIN', 'ROLE_TEACHER', 'ROLE_STUDENT')")
-    public R<Void> enroll(@RequestParam Long studentId, @RequestParam Long courseId) {
-        return studentCourseService.enroll(studentId, courseId);
-    }
-
-    @Operation(summary = "查询学生选课列表")
-    @GetMapping("/student-courses")
-    @PreAuthorize("hasAnyRole('ROLE_ADMIN', 'ROLE_TEACHER', 'ROLE_STUDENT')")
-    public R<List<StudentCourse>> studentCourses(@RequestParam Long studentId) {
-        return R.ok(studentCourseService.getStudentCourses(studentId));
-    }
-
-    @Operation(summary = "学生退课")
-    @DeleteMapping("/unenroll")
-    @LogOperation(module = "课程管理", operation = "UNENROLL", description = "学生退课")
-    @PreAuthorize("hasAnyRole('ROLE_ADMIN', 'ROLE_TEACHER', 'ROLE_STUDENT')")
-    public R<Void> unenroll(@RequestParam Long studentId, @RequestParam Long courseId) {
-        return studentCourseService.unenroll(studentId, courseId);
-    }
-
-    @Operation(summary = "学生评分课程")
-    @PostMapping("/rate")
-    @LogOperation(module = "课程管理", operation = "RATE", description = "学生评分课程")
-    @PreAuthorize("hasAnyRole('ROLE_ADMIN', 'ROLE_TEACHER', 'ROLE_STUDENT')")
-    public R<Void> rateCourse(@RequestParam Long studentId, @RequestParam Long courseId,
-                              @RequestParam Integer rating, @RequestParam(required = false) String ratingContent) {
-        return studentCourseService.rateCourse(studentId, courseId, rating, ratingContent);
-    }
-
-    @Operation(summary = "获取教师自己的课程列表")
-    @GetMapping("/teacher-courses")
-    @PreAuthorize("hasAnyRole('ROLE_ADMIN', 'ROLE_TEACHER')")
-    public R<List<Course>> teacherCourses(@RequestParam Long teacherId) {
-        return R.ok(studentCourseService.getTeacherCourses(teacherId));
+        courseService.publishCourse(id);
+        return R.ok("发布成功", courseService.getCourseDetail(id));
     }
 }

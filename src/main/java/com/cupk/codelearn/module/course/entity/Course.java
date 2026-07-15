@@ -8,6 +8,8 @@ import lombok.experimental.Accessors;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import com.cupk.codelearn.module.prerequisite.entity.CoursePrerequisite;
+
 import java.util.List;
 
 /**
@@ -28,7 +30,6 @@ public class Course implements Serializable {
     private String category;
     private String coverUrl;
     private String description;
-    private BigDecimal price;
     private Integer totalHours;
     private Integer studentCount;
     private BigDecimal rating;

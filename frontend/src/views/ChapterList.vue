@@ -1,57 +1,86 @@
 <template>
-  <el-card>
-    <template #header><div class="card-header"><span>章节管理 - {{ courseName }}</span><el-button type="primary" size="small" @click="openDialog()">新增章节</el-button><el-button @click="$router.back()">返回</el-button></div></template>
+  <div class="page-container">
+    <div class="page-title">
+      <el-icon :size="24"><List /></el-icon>
+      <span>章节管理</span>
+    </div>
 
-    <el-table :data="chapters" row-key="id" default-expand-all>
-      <el-table-column prop="chapterName" label="章节名称" />
-      <el-table-column prop="chapterType" label="类型" width="100">
-        <template #default="{ row }">{{ ['', '视频', '文档', '测验'][row.chapterType] }}</template>
-      </el-table-column>
-      <el-table-column prop="duration" label="时长(分钟)" width="100" />
-      <el-table-column prop="isFree" label="免费" width="80">
-        <template #default="{ row }"><el-tag :type="row.isFree ? 'success' : 'info'">{{ row.isFree ? '是' : '否' }}</el-tag></template>
-      </el-table-column>
-      <el-table-column label="操作" width="160">
-        <template #default="{ row }">
-          <el-button size="small" @click="openDialog(row)">编辑</el-button>
-          <el-button size="small" type="danger" @click="handleDelete(row.id)">删除</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-
-    <el-dialog :title="dialogTitle" v-model="dialogVisible" width="500px">
-      <el-form :model="form" label-width="80px">
-        <el-form-item label="章节名称"><el-input v-model="form.chapterName" /></el-form-item>
-        <el-form-item label="父章节"><el-select v-model="form.parentId" clearable placeholder="不选为一级章节"><el-option v-for="c in chapters" :key="c.id" :label="c.chapterName" :value="c.id" /></el-select></el-form-item>
-        <el-form-item label="类型"><el-select v-model="form.chapterType"><el-option label="视频" :value="1" /><el-option label="文档" :value="2" /><el-option label="测验" :value="3" /></el-select></el-form-item>
-        <el-form-item label="时长(分钟)"><el-input-number v-model="form.duration" :min="0" /></el-form-item>
-        <el-form-item label="排序"><el-input-number v-model="form.sortOrder" :min="0" /></el-form-item>
-        <el-form-item label="免费试看"><el-switch v-model="form.isFree" :active-value="1" :inactive-value="0" /></el-form-item>
-        <el-form-item label="内容"><el-input v-model="form.content" type="textarea" :rows="3" /></el-form-item>
-      </el-form>
-      <template #footer><el-button @click="dialogVisible = false">取消</el-button><el-button type="primary" @click="handleSave">确定</el-button></template>
-    </el-dialog>
-  </el-card>
+    <div class="section-card animate-fade-in">
+      <div class="section-header">
+        <div class="section-title-group">
+          <span class="section-title">{{ courseName }}</span>
+          <span class="section-count">章节列表</span>
+        </div>
+        <div class="header-actions">
+          <el-button v-if="canEdit" type="primary" @click="goToCreate">新增章节</el-button>
+          <el-button @click="$router.push('/course')">返回</el-button>
+        </div>
+      </div>
+      <el-table :data="chapters" row-key="id" default-expand-all>
+        <el-table-column prop="chapterName" label="章节名称" />
+        <el-table-column prop="chapterType" label="类型" width="100">
+          <template #default="{ row }">{{ row.parentId === 0 ? '章' : (['', '视频', '文档', '测验'][row.chapterType] || '未知') }}</template>
+        </el-table-column>
+        <el-table-column label="随堂测验" width="100" align="center">
+          <template #default="{ row }">
+            <el-tag v-if="row.parentId !== 0 && chapterQuizzes[row.id]" type="warning" size="small" effect="plain">
+              {{ chapterQuizzes[row.id].examName || '已关联' }}
+            </el-tag>
+            <span v-else-if="row.parentId === 0" style="color:#c0c4cc">-</span>
+            <span v-else style="color:#c0c4cc">未设置</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="duration" label="时长(分钟)" width="100" />
+        <el-table-column label="操作" width="280">
+          <template #default="{ row }">
+            <template v-if="canEdit">
+              <template v-if="row.parentId === 0">
+                <el-button size="small" @click="goToEdit(row)">编辑章信息</el-button>
+                <el-button size="small" type="primary" @click="goToCreateSub(row)">添加小节</el-button>
+              </template>
+              <template v-else>
+                <el-button size="small" @click="goToEdit(row)">编辑</el-button>
+                <el-button size="small" type="danger" @click="handleDelete(row.id)">删除</el-button>
+              </template>
+            </template>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+  </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
-import { chapterAPI, courseAPI } from '@/api'
+import { ref, computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { List } from '@element-plus/icons-vue'
+import { chapterAPI, courseAPI, examAPI } from '@/api'
+import { useUserStore } from '@/stores/user'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
 const route = useRoute()
+const router = useRouter()
 const courseId = route.params.courseId
 const chapters = ref([])
 const courseName = ref('')
-const dialogVisible = ref(false)
-const dialogTitle = ref('新增章节')
-const form = reactive({ chapterName: '', courseId: Number(courseId), parentId: null, chapterType: 1, duration: 0, sortOrder: 0, isFree: 0, content: '' })
+const courseTeacherId = ref(null)
+const chapterQuizzes = ref({})
+
+const userStore = useUserStore()
+const isAdmin = computed(() => userStore.isAdmin())
+const isTeacher = computed(() => userStore.isTeacher())
+
+const canEdit = computed(() => {
+  if (isAdmin.value) return true
+  if (isTeacher.value && userStore.userInfo?.userId === courseTeacherId.value) return true
+  return false
+})
 
 onMounted(async () => {
   try {
     const c = await courseAPI.detail(courseId)
     courseName.value = c.data.courseName
+    courseTeacherId.value = c.data.teacherId
     fetchChapters()
   } catch (e) {
     console.error('加载章节页面失败:', e)
@@ -62,35 +91,43 @@ const fetchChapters = async () => {
   try {
     const res = await chapterAPI.tree(courseId)
     chapters.value = res.data
+    // 加载随堂测验
+    chapterQuizzes.value = {}
+    const sections = []
+    res.data.forEach(ch => {
+      if (ch.children) sections.push(...ch.children)
+    })
+    for (const sec of sections) {
+      try {
+        const qRes = await examAPI.byChapter(sec.id)
+        if (qRes.data && qRes.data.id) chapterQuizzes.value[sec.id] = qRes.data
+      } catch (e) { /* ignore */ }
+    }
   } catch (e) {
     console.error('获取章节列表失败:', e)
   }
 }
 
-const openDialog = (row) => {
-  dialogTitle.value = row ? '编辑章节' : '新增章节'
-  Object.assign(form, row ? { ...row } : { chapterName: '', courseId: Number(courseId), parentId: null, chapterType: 1, duration: 0, sortOrder: 0, isFree: 0, content: '' })
-  dialogVisible.value = true
+const goToCreate = () => {
+  router.push(`/chapter-edit/${courseId}`)
 }
 
-const handleSave = async () => {
-  try {
-    if (form.id) { await chapterAPI.update(form.id, form) } else { await chapterAPI.add(form) }
-    ElMessage.success('保存成功'); dialogVisible.value = false; fetchChapters()
-  } catch (e) {
-    console.error('保存章节失败:', e)
-  }
+const goToCreateSub = (row) => {
+  router.push(`/chapter-edit/${courseId}?parentId=${row.id}`)
+}
+
+const goToEdit = (row) => {
+  router.push(`/chapter-edit/${courseId}/${row.id}`)
 }
 
 const handleDelete = async (id) => {
   try {
     await ElMessageBox.confirm('确认删除该章节？')
     await chapterAPI.delete(id)
-    ElMessage.success('删除成功'); fetchChapters()
+    ElMessage.success('删除成功')
+    fetchChapters()
   } catch (e) {
     if (e !== 'cancel') console.error('删除章节失败:', e)
   }
 }
 </script>
-
-<style scoped>.card-header { display: flex; gap: 12px; align-items: center; }</style>

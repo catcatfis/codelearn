@@ -40,7 +40,7 @@ export const authAPI = {
   register: (data) => api.post('/auth/register', data)
 }
 
-// ========== 用户 API ==========
+// ========== 用户 API（管理CRUD）==========
 export const userAPI = {
   page: (params) => api.get('/user/page', { params }),
   getById: (id) => api.get(`/user/${id}`),
@@ -48,23 +48,38 @@ export const userAPI = {
   update: (id, data, roleId) => api.put(`/user/${id}`, data, { params: { roleId } }),
   delete: (id) => api.delete(`/user/${id}`),
   resetPassword: (id) => api.put(`/user/${id}/reset-password`),
-  changePassword: (params) => api.put('/user/change-password', null, { params }),
-  current: () => api.get('/user/current'),
-  updateProfile: (data) => api.put('/user/profile', data),
-  fetchUserInfo: () => api.get('/user/current')
+  permissions: () => api.get('/user/permissions')
+}
+
+// ========== 用户个人中心 API ==========
+export const userProfileAPI = {
+  current: () => api.get('/user-profile/current'),
+  updateProfile: (data) => api.put('/user-profile/profile', data),
+  changePassword: (params) => api.put('/user-profile/change-password', null, { params }),
+  fetchUserInfo: () => api.get('/user-profile/current')
 }
 
 // ========== 选课 API ==========
 export const studentCourseAPI = {
-  list: (params) => api.get('/course/student-courses', { params }),
-  enroll: (params) => api.post('/course/enroll', null, { params }),
-  unenroll: (params) => api.delete('/course/unenroll', { params })
+  list: (params) => api.get('/student-course/list', { params }),
+  pageAll: (params) => api.get('/student-course/all', { params }),
+  enroll: (params) => api.post('/student-course/enroll', null, { params }),
+  unenroll: (params) => api.delete('/student-course/unenroll', { params }),
+  updateProgress: (params) => api.put('/student-course/progress', null, { params }),
+  rate: (params) => api.post('/student-course/rate', null, { params }),
+  ratings: (params) => api.get('/student-course/ratings', { params }),
+  teacherCourses: (teacherId) => api.get(`/student-course/teacher-courses/${teacherId}`)
 }
 
 // ========== 考试记录 API ==========
 export const examRecordAPI = {
-  list: (params) => api.get('/exam/records', { params }),
-  stats: () => api.get('/exam/stats')
+  submit: (data) => api.post('/exam-record/submit', data),
+  records: (params) => api.get('/exam-record/records', { params }),
+  submittedExamIds: (studentId) => api.get('/exam-record/submitted', { params: { studentId } }),
+  stats: (params) => api.get('/exam-record/stats', { params }),
+  pendingGrade: (examId) => api.get(`/exam-record/pending-grade/${examId}`),
+  grade: (data) => api.post('/exam-record/grade', data),
+  review: (examId, studentId) => api.get(`/exam-record/review/${examId}`, { params: { studentId } })
 }
 
 // ========== 角色 API ==========
@@ -83,21 +98,22 @@ export const permissionAPI = {
   list: () => api.get('/permission')
 }
 
-// ========== 课程 API ==========
+// ========== 课程 API（CRUD）==========
 export const courseAPI = {
   page: (params) => api.get('/course/page', { params }),
   detail: (id) => api.get(`/course/${id}`),
   add: (data) => api.post('/course', data),
   update: (id, data) => api.put(`/course/${id}`, data),
   delete: (id) => api.delete(`/course/${id}`),
-  publish: (id) => api.put(`/course/${id}/publish`),
-  recommend: (params) => api.get('/course/recommend', { params }),
-  hot: (limit) => api.get('/course/hot', { params: { limit } }),
-  enroll: (params) => api.post('/course/enroll', null, { params }),
-  unenroll: (params) => api.delete('/course/unenroll', { params }),
-  rate: (params) => api.post('/course/rate', null, { params }),
-  studentCourses: (studentId) => api.get('/course/student-courses', { params: { studentId } }),
-  teacherCourses: (teacherId) => api.get('/course/teacher-courses', { params: { teacherId } })
+  publish: (id) => api.put(`/course/${id}/publish`)
+}
+
+// ========== 课程推荐 API ==========
+export const courseRecommendAPI = {
+  recommend: (params) => api.get('/course-recommend/recommend', { params }),
+  hot: (limit) => api.get('/course-recommend/hot', { params: { limit } }),
+  categoryStats: () => api.get('/course-recommend/category-stats'),
+  difficultyStats: () => api.get('/course-recommend/difficulty-stats')
 }
 
 // ========== 章节 API ==========
@@ -109,17 +125,14 @@ export const chapterAPI = {
   delete: (id) => api.delete(`/chapter/${id}`)
 }
 
-// ========== 考试 API ==========
+// ========== 考试 API（CRUD）==========
 export const examAPI = {
   page: (params) => api.get('/exam/page', { params }),
   detail: (id) => api.get(`/exam/${id}`),
   add: (data) => api.post('/exam', data),
   update: (id, data) => api.put(`/exam/${id}`, data),
   delete: (id) => api.delete(`/exam/${id}`),
-  submit: (data) => api.post('/exam/submit', data),
-  records: (params) => api.get('/exam/records', { params }),
-  submittedExamIds: (studentId) => api.get('/exam/submitted', { params: { studentId } }),
-  stats: () => api.get('/exam/stats')
+  byChapter: (chapterId) => api.get(`/exam/by-chapter/${chapterId}`)
 }
 
 // ========== 日志 API ==========
@@ -136,7 +149,44 @@ export const dashboardAPI = {
   enrollmentTrend: () => api.get('/dashboard/enrollment-trend'),
   userTypePie: () => api.get('/dashboard/user-type-pie'),
   examPassTrend: () => api.get('/dashboard/exam-pass-trend'),
-  topCourses: () => api.get('/dashboard/top-courses')
+  topCourses: () => api.get('/dashboard/top-courses'),
+  studentHome: (studentId) => api.get('/dashboard/student-home', { params: { studentId } }),
+  teacherHome: (teacherId) => api.get('/dashboard/teacher-home', { params: { teacherId } }),
+  courseStudents: (courseId) => api.get('/dashboard/course-students', { params: { courseId } }),
+  teacherCategoryPie: (teacherId) => api.get('/dashboard/teacher-category-pie', { params: { teacherId } }),
+  teacherDifficultyBar: (teacherId) => api.get('/dashboard/teacher-difficulty-bar', { params: { teacherId } }),
+  teacherEnrollmentTrend: (teacherId) => api.get('/dashboard/teacher-enrollment-trend', { params: { teacherId } })
+}
+
+// ========== 课程先修关系 API ==========
+export const coursePrerequisiteAPI = {
+  page: (params) => api.get('/course-prerequisites', { params }),
+  add: (data) => api.post('/course-prerequisites', data),
+  update: (id, data) => api.put(`/course-prerequisites/${id}`, data),
+  delete: (id) => api.delete(`/course-prerequisites/${id}`),
+  getByCourseId: (courseId) => api.get(`/course-prerequisites/course/${courseId}`)
+}
+
+// ========== 课程分类 API ==========
+export const courseCategoryAPI = {
+  list: () => api.get('/course-categories'),
+  add: (data) => api.post('/course-categories', data),
+  update: (id, data) => api.put(`/course-categories/${id}`, data),
+  delete: (id) => api.delete(`/course-categories/${id}`)
+}
+
+// ========== 文件上传 API ==========
+export const uploadAPI = {
+  image: (file) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return api.post('/upload/image', formData)
+  },
+  video: (file) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return api.post('/upload/video', formData)
+  }
 }
 
 // ========== AI API ==========

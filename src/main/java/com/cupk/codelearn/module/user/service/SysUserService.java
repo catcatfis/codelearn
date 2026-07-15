@@ -2,7 +2,7 @@ package com.cupk.codelearn.module.user.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.IService;
-import com.cupk.codelearn.module.user.entity.LoginResponse;
+import com.cupk.codelearn.module.auth.entity.LoginResponse;
 import com.cupk.codelearn.module.user.entity.SysUser;
 
 import java.util.Map;
@@ -29,9 +29,6 @@ public interface SysUserService extends IService<SysUser> {
 
     /** 重置密码 */
     void resetPassword(Long id);
-
-    /** 修改密码 */
-    void changePassword(Long userId, String oldPwd, String newPwd);
 
     /** 获取仪表盘统计数据 */
     Map<String, Object> getDashboardStats();

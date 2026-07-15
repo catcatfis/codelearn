@@ -25,12 +25,14 @@ public class ChapterController {
 
     @Operation(summary = "查询课程的所有章节（树形结构）")
     @GetMapping("/course/{courseId}")
+    @PreAuthorize("isAuthenticated()")
     public R<List<Chapter>> tree(@PathVariable Long courseId) {
         return R.ok(chapterService.getTreeByCourseId(courseId));
     }
 
     @Operation(summary = "查询章节详情")
     @GetMapping("/{id:[0-9]+}")
+    @PreAuthorize("isAuthenticated()")
     public R<Chapter> detail(@PathVariable Long id) {
         return R.ok(chapterService.getDetail(id));
     }
@@ -38,7 +40,7 @@ public class ChapterController {
     @Operation(summary = "新增章节")
     @PostMapping
     @LogOperation(module = "章节管理", operation = "ADD", description = "新增章节")
-    @PreAuthorize("hasAnyRole('ROLE_ADMIN', 'ROLE_TEACHER')")
+    @PreAuthorize("hasAuthority('chapter:manage')")
     public R<Chapter> add(@RequestBody Chapter chapter) {
         return R.ok("新增成功", chapterService.createChapter(chapter));
     }
@@ -46,7 +48,7 @@ public class ChapterController {
     @Operation(summary = "更新章节")
     @PutMapping("/{id}")
     @LogOperation(module = "章节管理", operation = "UPDATE", description = "更新章节")
-    @PreAuthorize("hasAnyRole('ROLE_ADMIN', 'ROLE_TEACHER')")
+    @PreAuthorize("hasAuthority('chapter:manage')")
     public R<Chapter> update(@PathVariable Long id, @RequestBody Chapter chapter) {
         return R.ok("更新成功", chapterService.updateChapter(id, chapter));
     }
@@ -54,7 +56,7 @@ public class ChapterController {
     @Operation(summary = "删除章节")
     @DeleteMapping("/{id}")
     @LogOperation(module = "章节管理", operation = "DELETE", description = "删除章节")
-    @PreAuthorize("hasAnyRole('ROLE_ADMIN', 'ROLE_TEACHER')")
+    @PreAuthorize("hasAuthority('chapter:manage')")
     public R<Void> delete(@PathVariable Long id) {
         chapterService.deleteChapter(id);
         return R.ok();

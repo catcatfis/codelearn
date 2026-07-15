@@ -39,4 +39,19 @@ public interface DashboardService {
      * 考试通过率趋势
      */
     List<Map<String, Object>> examPassTrend();
+
+    /**
+     * 教师课程分类分布
+     */
+    List<Map<String, Object>> teacherCategoryPie(Long teacherId);
+
+    /**
+     * 教师课程难度分布
+     */
+    List<Map<String, Object>> teacherDifficultyBar(Long teacherId);
+
+    /**
+     * 教师课程选课趋势（近12个月）
+     */
+    List<Map<String, Object>> teacherEnrollmentTrend(Long teacherId);
 }

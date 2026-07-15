@@ -8,8 +8,8 @@ spring:
     name: CodeLearn
   profiles:
     active: local  # 加载 application-local.yaml 中的密钥配置
-  main:
-    banner-encoding: UTF-8
+  banner:
+    charset: UTF-8
   datasource:
     url: jdbc:mysql://localhost:3306/codelearn?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=UTF-8&allowPublicKeyRetrieval=true
     username: root
@@ -24,6 +24,23 @@ spring:
     date-format: yyyy-MM-dd HH:mm:ss
     time-zone: Asia/Shanghai
     default-property-inclusion: non_null
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 100MB
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password:
+      database: 0
+      timeout: 10000
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+          max-wait: -1
 
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
@@ -62,7 +79,7 @@ ai:
   model: deepseek-v4-flash
   max-tokens: 2048
   temperature: 0.7
-  system-prompt: 你是 CodeLearn 智能编程学习平台的 AI 助手，专注于帮助学生学习编程和技术知识。请用清晰、专业的方式回答问题，适当举例说明。
+  system-prompt: 你是码上学智能编程学习平台的 AI 助手，专注于帮助学生学习编程和技术知识。请用清晰、专业的方式回答问题，适当举例说明。
 
 # 日志配置
 logging:

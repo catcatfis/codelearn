@@ -40,12 +40,15 @@ public class UserDetailsServiceImpl implements UserDetailsService {
             throw new UsernameNotFoundException("用户已被禁用：" + username);
         }
 
-        // 查询用户角色
+        // 查询用户角色和权限
         List<String> roleCodes = sysRoleMapper.selectRoleCodesByUserId(user.getId());
+        List<String> permCodes = sysRoleMapper.selectPermissionCodesByUserId(user.getId());
 
-        List<SimpleGrantedAuthority> authorities = roleCodes.stream()
-                .map(SimpleGrantedAuthority::new)
-                .collect(Collectors.toList());
+        List<SimpleGrantedAuthority> authorities = new java.util.ArrayList<>();
+        // 角色以 ROLE_ 前缀存入（Spring Security hasRole 要求）
+        roleCodes.forEach(code -> authorities.add(new SimpleGrantedAuthority(code)));
+        // 权限直接存入（Spring Security hasAuthority 使用）
+        permCodes.forEach(code -> authorities.add(new SimpleGrantedAuthority(code)));
 
         return new org.springframework.security.core.userdetails.User(
                 user.getUsername(),

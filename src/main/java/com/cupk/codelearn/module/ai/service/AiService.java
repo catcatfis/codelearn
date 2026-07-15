@@ -69,39 +69,17 @@ public class AiService {
 
     /**
      * 创建 HttpClient，支持代理配置
-     * 优先级：配置文件 > HTTPS_PROXY/HTTP_PROXY 环境变量 > 无代理
+     * 仅使用配置文件中显式设置的代理，不自动读取环境变量
+     * （Windows 环境变量的代理通常给 PowerShell 用，Java 直连即可）
      */
     private HttpClient createHttpClient() {
         HttpClient.Builder builder = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(aiProperties.getConnectTimeout()));
 
+        // 仅使用配置文件中显式配置的代理
         String proxyHost = aiProperties.getProxyHost();
         int proxyPort = aiProperties.getProxyPort();
 
-        // 如果配置文件中没有代理，尝试读取系统环境变量
-        if ((proxyHost == null || proxyHost.isEmpty() || proxyPort <= 0)) {
-            String envProxy = System.getenv("HTTPS_PROXY");
-            if (envProxy == null || envProxy.isEmpty()) {
-                envProxy = System.getenv("HTTP_PROXY");
-            }
-            if (envProxy != null && !envProxy.isEmpty()) {
-                try {
-                    // 解析环境变量格式: http://host:port 或 host:port
-                    String url = envProxy.trim();
-                    if (url.contains("://")) {
-                        url = url.substring(url.indexOf("://") + 3);
-                    }
-                    String[] parts = url.split(":");
-                    proxyHost = parts[0];
-                    proxyPort = Integer.parseInt(parts[1].replaceAll("/", ""));
-                    log.info("AI 服务从环境变量读取代理: {}:{}", proxyHost, proxyPort);
-                } catch (Exception e) {
-                    log.warn("解析代理环境变量失败: {}", envProxy);
-                }
-            }
-        }
-
-        // 配置代理
         if (proxyHost != null && !proxyHost.isEmpty() && proxyPort > 0) {
             builder.proxy(ProxySelector.of(new InetSocketAddress(proxyHost, proxyPort)));
             log.info("AI 服务使用代理: {}:{}", proxyHost, proxyPort);
@@ -186,16 +164,17 @@ public class AiService {
                 Throwable cause = e.getCause();
                 while (cause != null && cause != e) {
                     if (cause.getMessage() != null) {
-                        errMsg += " (" + cause.getClass().getSimpleName() + ": " + cause.getMessage() + ")";
+                        errMsg += " [根本原因: " + cause.getClass().getSimpleName() + " - " + cause.getMessage() + "]";
                         break;
                     }
                     cause = cause.getCause();
                 }
                 log.error("AI 流式调用异常: {}", errMsg, e);
                 try {
-                    emitter.send(SseEmitter.event()
-                            .name("error")
-                            .data("AI 服务异常: " + errMsg));
+                    String detail = "AI 连接失败: " + errMsg
+                            + "\n可能原因：1. API Key 无效或过期；2. 网络无法访问 " + aiProperties.getApiUrl()
+                            + "；3. 代理配置不正确；4. 请求超时。";
+                    emitter.send(SseEmitter.event().name("error").data(detail));
                     emitter.complete();
                 } catch (Exception ex) {
                     emitter.completeWithError(ex);
@@ -214,6 +193,7 @@ public class AiService {
 
     /**
      * 同步调用大模型，返回完整回复
+     * 连接失败时抛出异常，由上层返回具体错误原因
      */
     public String chat(String userMessage) {
         try {
@@ -232,7 +212,8 @@ public class AiService {
 
             if (response.statusCode() != 200) {
                 log.error("AI API 调用失败，状态码: {}, 响应: {}", response.statusCode(), response.body());
-                return "AI 服务暂时不可用，请稍后再试。";
+                throw new RuntimeException("AI API 返回错误 (HTTP " + response.statusCode() + "): " +
+                        (response.body() != null ? response.body().substring(0, Math.min(300, response.body().length())) : "无响应内容"));
             }
 
             JsonNode jsonNode = objectMapper.readTree(response.body());
@@ -243,18 +224,28 @@ public class AiService {
                     return message.get("content").asText();
                 }
             }
-            return "AI 未能生成有效回复，请重新提问。";
+            throw new RuntimeException("AI API 返回了异常格式的响应，未找到有效回复内容");
 
+        } catch (RuntimeException re) {
+            throw re;
         } catch (Exception e) {
             String errMsg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            Throwable cause = e.getCause();
+            while (cause != null && cause != e) {
+                if (cause.getMessage() != null) {
+                    errMsg += " [根本原因: " + cause.getClass().getSimpleName() + " - " + cause.getMessage() + "]";
+                    break;
+                }
+                cause = cause.getCause();
+            }
             log.error("AI 同步调用异常: {}", errMsg, e);
-            return "AI 服务异常: " + errMsg;
+            throw new RuntimeException("AI 连接失败: " + errMsg + "\n可能原因：1. API Key 无效或过期；2. 网络无法访问 " + aiProperties.getApiUrl() + "；3. 代理配置不正确；4. 请求超时。", e);
         }
     }
 
     /**
      * 使用自定义 System Prompt 调用大模型
-     * 当 API 不可用时，如果启用了 mock 模式则返回本地生成的内容
+     * 连接失败时抛出异常，返回具体错误原因
      */
     public String chatWithSystemPrompt(String systemPrompt, String userMessage) {
         try {
@@ -276,8 +267,8 @@ public class AiService {
             if (response.statusCode() != 200) {
                 log.error("AI API 调用失败，状态码: {}, 响应: {}", response.statusCode(),
                         response.body() != null ? response.body().substring(0, Math.min(500, response.body().length())) : "null");
-                return "AI API 返回错误(状态码" + response.statusCode() + "): " +
-                       (response.body() != null ? response.body().substring(0, Math.min(200, response.body().length())) : "无响应");
+                throw new RuntimeException("AI API 返回错误 (HTTP " + response.statusCode() + "): " +
+                        (response.body() != null ? response.body().substring(0, Math.min(300, response.body().length())) : "无响应"));
             }
 
             JsonNode jsonNode = objectMapper.readTree(response.body());
@@ -288,18 +279,47 @@ public class AiService {
                     return message.get("content").asText();
                 }
             }
-            log.error("AI API 响应格式异常: {}", response.body());
-            return "AI API 返回了异常格式的响应";
+            throw new RuntimeException("AI API 返回了异常格式的响应，未找到有效回复内容");
+        } catch (RuntimeException re) {
+            throw re;
         } catch (Exception e) {
             String errMsg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
-            log.error("AI 自定义Prompt调用异常: {}", errMsg, e);
-            // 如果启用了 mock 模式，不返回错误，而是让调用方处理
-            if (aiProperties.isMockEnabled()) {
-                log.info("Mock 模式已启用，将使用本地生成内容");
-                return null;
+            Throwable cause = e.getCause();
+            while (cause != null && cause != e) {
+                if (cause.getMessage() != null) {
+                    errMsg += " [根本原因: " + cause.getClass().getSimpleName() + " - " + cause.getMessage() + "]";
+                    break;
+                }
+                cause = cause.getCause();
             }
-            return "AI 调用异常: " + errMsg;
+            log.error("AI 自定义Prompt调用异常: {}", errMsg, e);
+            throw new RuntimeException("AI 连接失败: " + errMsg + "\n可能原因：1. API Key 无效或过期；2. 网络无法访问 " + aiProperties.getApiUrl() + "；3. 代理配置不正确；4. 请求超时。", e);
         }
+    }
+
+    /**
+     * 当 AI API 不可用时，根据关键词生成本地回答
+     */
+    public String generateLocalAnswer(String question) {
+        String q = question.toLowerCase();
+        if (q.contains("java")) {
+            return "Java是一种广泛使用的面向对象编程语言，具有跨平台特性。核心特点包括：\n1. 面向对象：支持封装、继承、多态\n2. 跨平台：通过JVM实现一次编写、到处运行\n3. 安全性：提供沙箱安全机制\n4. 多线程：内置多线程支持\n建议从基础语法开始学习，逐步深入框架开发。";
+        } else if (q.contains("spring")) {
+            return "Spring Boot是Spring框架的扩展，用于简化Spring应用开发。核心特性包括：\n1. 自动配置：根据依赖自动配置项目\n2. 起步依赖：简化依赖管理\n3. 内嵌服务器：无需部署WAR包\n4. Actuator：提供生产级监控功能\n建议从Spring Boot官方文档开始学习。";
+        } else if (q.contains("python")) {
+            return "Python是一种简洁优雅的高级编程语言，广泛应用于数据分析、人工智能、Web开发等领域。特点：语法简洁、丰富的标准库、跨平台。建议从基础语法、列表、字典开始学起。";
+        } else if (q.contains("数据库") || q.contains("sql") || q.contains("mysql")) {
+            return "MySQL是目前最流行的开源关系型数据库之一。学习重点包括：\n1. SQL基础：增删改查、聚合函数\n2. 索引优化：B+树索引、覆盖索引\n3. 事务管理：ACID特性、隔离级别\n4. 表设计：三大范式、反范式设计\n建议结合EXPLAIN分析查询性能。";
+        } else if (q.contains("前端") || q.contains("vue") || q.contains("react") || q.contains("html") || q.contains("css") || q.contains("javascript") || q.contains("js")) {
+            return "前端开发是构建Web用户界面的技术领域。核心技术栈：HTML（结构）、CSS（样式）、JavaScript（交互）。现代前端框架推荐Vue3或React，配合TypeScript和工程化工具（Vite/Webpack）使用。";
+        } else if (q.contains("算法") || q.contains("数据结构") || q.contains("排序") || q.contains("leetcode")) {
+            return "数据结构与算法是编程的基础。核心数据结构：数组、链表、栈、队列、树、图。常用算法：排序（快速排序、归并排序）、查找（二分查找）、动态规划、递归。建议每天刷2-3道LeetCode，循序渐进。";
+        } else if (q.contains("linux") || q.contains("git") || q.contains("docker") || q.contains("部署")) {
+            return "开发工具链是工程师的必备技能。Git用于版本控制（掌握add/commit/branch/merge/rebase）；Linux掌握常用命令（ls/cd/grep/ps/curl）；Docker用于容器化部署。这些工具能大幅提升开发效率。";
+        } else if (q.contains("面试") || q.contains("工作") || q.contains("求职") || q.contains("简历")) {
+            return "技术面试通常考察：\n1. 基础知识点（语言特性、框架原理）\n2. 算法题（LeetCode中等难度）\n3. 项目经验（STAR法则描述）\n4. 系统设计（高并发、数据库优化）\n建议提前准备，多模拟面试。";
+        }
+        return "感谢你的提问！作为AI智能教学助手，我建议你从基础知识开始系统学习。如果在学习过程中遇到困难，可以：\n1. 查看课程文档和视频资料\n2. 在讨论区与同学交流\n3. 完成课后练习巩固知识\n4. 向老师请教疑难问题\n继续加油！";
     }
 
     /**
