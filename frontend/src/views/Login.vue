@@ -171,29 +171,32 @@ const handleWavesEnd = () => {
   const card = document.querySelector('.login-card')
   if (card) card.classList.add('card-visible')
 
-  // 3. movie1 播完 → movie1 渐隐 + movie2 渐显（交叉淡入淡出）
-  video1.addEventListener('ended', () => {
-    // movie1 渐隐
-    video1.style.transition = 'opacity 0.6s ease-out'
-    video1.style.opacity = '0'
-    // movie2 同时渐显
-    video2.style.opacity = '1'
-    video2.play()
-    // movie1 渐隐结束后彻底隐藏
-    video1.addEventListener('transitionend', () => {
-      video1.style.display = 'none'
-    }, { once: true })
+  // 3. 预加载 movie2：播放后立即暂停，让它停在第一帧准备好
+  video2.play().then(() => {
+    video2.pause()
+    video2.currentTime = 0
+  }).catch(() => {
+    // 预加载失败，忽略
   })
 
-  // 4. 尝试播放 movie1
+  // 4. movie1 播完 → 通过 z-index 瞬间切换到 movie2
+  video1.addEventListener('ended', () => {
+    // 降低 movie1 层级，提升 movie2 层级
+    video1.style.zIndex = '1'
+    video2.style.zIndex = '2'
+    // 播放 movie2
+    video2.play()
+  })
+
+  // 5. 尝试播放 movie1
   video1.style.opacity = '1'
   const playPromise = video1.play()
   if (playPromise !== undefined) {
     playPromise.catch(() => {
       // 浏览器拒绝自动播放，直接跳到 movie2
       console.warn('movie1 autoplay blocked, falling back to movie2')
-      video1.style.display = 'none'
-      video2.style.opacity = '1'
+      video1.style.zIndex = '1'
+      video2.style.zIndex = '2'
       video2.play()
     })
   }
@@ -355,8 +358,18 @@ const handleRegister = async () => {
   position: absolute;
   top: 0;
   left: 0;
-  opacity: 0;
-  transition: opacity 0.6s ease-in;
+  opacity: 1;
+  transition: none;
+}
+
+/* movie1 默认在上层 */
+.videos:first-child {
+  z-index: 2;
+}
+
+/* movie2 默认在下层 */
+.videos:last-child {
+  z-index: 1;
 }
 
 /* ==================== 登录卡片 ==================== */

@@ -12,7 +12,7 @@ public class CodeLearnApplication {
         SpringApplication.run(CodeLearnApplication.class, args);
         System.out.println("========================================");
         System.out.println("  CodeLearn 智能编程学习平台启动成功！");
-        System.out.println("  API文档: http://localhost:8080/api/doc.html");
+        System.out.println("  API文档: http://localhost:8081/api/doc.html");
         System.out.println("========================================");
     }
 }
